@@ -73,6 +73,9 @@
 
   /* ---------------- 渲染 ---------------- */
   function applyProfile(data) {
+    /* 页脚显示真实端口：面板可能因为端口被占用往后找，不能写死 */
+    var footHost = $("#foot-host");
+    if (footHost) footHost.textContent = location.host;
     var profile = (data && data.profile) || {};
     var features = (data && data.features) || {};
     FEATURES = features;

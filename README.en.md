@@ -33,7 +33,8 @@ Plus:
 2. In the AstrBot WebUI, open the plugin page (plugin manager / market depending
    on your version) → upload / install, and pick that zip.
 3. Enable the plugin; demo data is written on first start.
-4. Open the panel: `http://127.0.0.1:8766` — or send `/面板` to the bot (admin
+4. Open the panel: `http://127.0.0.1:8766` (default; if the port is taken the
+   plugin walks forward — check the startup log or the `/面板` reply for the real one) — or send `/面板` to the bot (admin
    only) to get the URL.
 5. Tune it in the plugin config. Defaults: demo data **on**, port **8766**,
    heartbeat **60s**.

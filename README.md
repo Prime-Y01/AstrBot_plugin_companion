@@ -12,11 +12,10 @@
 - **主人私聊**会更新角色的活动、心情、今天、情绪和记忆（可关）；
 - 面板是独立进程，崩了不影响 bot。
 
-![面板示例](docs/demo_main.png)
+![面板示例](https://raw.githubusercontent.com/Prime-Y01/AstrBot_plugin_companion/master/docs/demo_main.png)
 
-![记忆星图示例](docs/demo_memory.png)
+![记忆星图示例](https://raw.githubusercontent.com/Prime-Y01/AstrBot_plugin_companion/master/docs/demo_memory.png)
 
-![主人私聊后的面板（B）](docs/demo_chat.png)
 
 > 这是可安装的**通用版**，不是把某一位的私人记忆、人格和聊天记录直接打包。示例数据是虚构的；聊天写入也只存在你自己的插件数据目录。
 
@@ -33,7 +32,7 @@
 2. 打开 AstrBot WebUI 的插件页（不同版本叫「插件管理 / 插件市场」）→ 上传安装，选这个 zip。
 3. 启用插件；首次启动会写入示例数据。
 4. 在插件配置里改端口、名字；默认：
-   - 面板：`http://127.0.0.1:8766`（开源默认；被占用会自动往后找）
+   - 面板：`http://127.0.0.1:8766`（开源默认；**被占用会自动往后找，实际端口看启动日志或 `/面板` 回复**）
    - 心跳：60 秒
    - 示例数据：开
 5. 也可以对 bot 发 `/面板`（仅管理员）拿地址。
@@ -165,7 +164,7 @@ AstrBot/data/plugin_data/astrbot_plugin_companion/
 | `mood / pain / energy` | .75 / .1 / .7 | 0–1 |
 | `seed` | 42 | 可复现随机 |
 
-示例：打开 `http://127.0.0.1:8766/?view=sim&scenario=custom_outing`，填写后点“开始模拟”。
+示例：打开 `http://127.0.0.1:<实际端口>/?view=sim&scenario=custom_outing`，填写后点“开始模拟”。
 
 > 地址、路线、票价都是**模拟输入**，不会请求高德/地图，也不会读写生产 `data/`。
 
