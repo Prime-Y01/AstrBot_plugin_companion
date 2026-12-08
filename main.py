@@ -336,8 +336,11 @@ class CompanionPlugin(Star):
             if self.modules.get("intimacy", False):
                 is_owner = self._is_owner(event)
                 is_private = bool(event.is_private_chat())
+                text_now = event.get_message_str()
+                # 真实更新入口：亲近会缓慢累积，明确撤回会清零
+                intimacy_mod.observe(self.store, True, is_owner, is_private, text_now)
                 tone = intimacy_mod.tone_hint(
-                    self.store, True, is_owner, is_private, event.get_message_str()
+                    self.store, True, is_owner, is_private, text_now
                 )
                 if tone:
                     inject.apply(req, tone)
@@ -353,10 +356,15 @@ class CompanionPlugin(Star):
         Returns:
             是主人则 True。
         """
-        if not self.owner_ids:
-            return True
         try:
-            return str(event.get_sender_id()) in self.owner_ids
+            sender = str(event.get_sender_id())
+        except Exception:  # noqa: BLE001
+            return False
+        if self.owner_ids:
+            return sender in self.owner_ids
+        # 没配 owner_ids：只信 AstrBot 自己的管理员判定，判不出来就当不是
+        try:
+            return bool(event.is_admin())
         except Exception:  # noqa: BLE001
             return False
 
