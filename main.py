@@ -26,6 +26,7 @@ from astrbot.api.star import Context, Star, StarTools
 from .engine import heartbeat_start, on_message as engine_on_message, seed
 from .engine import inject
 from .engine import intimacy as intimacy_mod
+from .engine import modules as modules_mod
 from .engine import template as persona_templates
 from .engine.paths import (
     ENV_DATA_DIR,
@@ -140,11 +141,8 @@ class CompanionPlugin(Star):
             self.state_dir = plugin_state_dir
 
         # 每个模块都可以单独关掉：关掉就不加载、不注册、不判定。
-        self.modules = {
-            name: bool(self.cfg.get(f"{name}_enabled", True))
-            for name in ("emotion", "body", "relation", "hobbies", "growth", "panel",
-                     "state_inject", "intimacy")
-        }
+        # 模块开关与默认值集中在 engine/modules.py：私密模块缺键必须默认关
+        self.modules = modules_mod.resolve(self.cfg)
         self.modules["proactive"] = bool(self.cfg.get("proactive_enabled", True))
 
         self.features = {
