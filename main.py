@@ -24,6 +24,8 @@ from astrbot.api.event import AstrMessageEvent, filter
 from astrbot.api.star import Context, Star, StarTools
 
 from .engine import heartbeat_start, on_message as engine_on_message, seed
+from .engine import inject
+from .engine import intimacy as intimacy_mod
 from .engine import template as persona_templates
 from .engine.paths import (
     ENV_DATA_DIR,
@@ -140,7 +142,8 @@ class CompanionPlugin(Star):
         # 每个模块都可以单独关掉：关掉就不加载、不注册、不判定。
         self.modules = {
             name: bool(self.cfg.get(f"{name}_enabled", True))
-            for name in ("emotion", "body", "relation", "hobbies", "growth", "panel")
+            for name in ("emotion", "body", "relation", "hobbies", "growth", "panel",
+                     "state_inject", "intimacy")
         }
         self.modules["proactive"] = bool(self.cfg.get("proactive_enabled", True))
 
@@ -319,6 +322,43 @@ class CompanionPlugin(Star):
                     pass
         except Exception as exc:  # noqa: BLE001
             logger.warning("[companion] chat bridge: %s", exc)
+
+    @filter.on_llm_request()
+    async def inject_state(self, event: AstrMessageEvent, req) -> None:
+        """在回复前补一句角色此刻的状态；不改动已有 system_prompt 的其余内容。"""
+        if not self.enabled:
+            return
+        try:
+            if self.modules.get("state_inject", True):
+                hint = inject.state_hint(self.store, self.modules)
+                if hint:
+                    inject.apply(req, hint)
+            if self.modules.get("intimacy", False):
+                is_owner = self._is_owner(event)
+                is_private = bool(event.is_private_chat())
+                tone = intimacy_mod.tone_hint(
+                    self.store, True, is_owner, is_private, event.get_message_str()
+                )
+                if tone:
+                    inject.apply(req, tone)
+        except Exception as exc:  # noqa: BLE001 - 注入失败不能挡住回复
+            logger.warning("[companion] inject: %s", exc)
+
+    def _is_owner(self, event) -> bool:
+        """判断发送者是不是主人。
+
+        Args:
+            event: 消息事件。
+
+        Returns:
+            是主人则 True。
+        """
+        if not self.owner_ids:
+            return True
+        try:
+            return str(event.get_sender_id()) in self.owner_ids
+        except Exception:  # noqa: BLE001
+            return False
 
     @filter.command("面板")
     async def panel_cmd(self, event: AstrMessageEvent):

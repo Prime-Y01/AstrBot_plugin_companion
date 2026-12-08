@@ -177,5 +177,17 @@
     "description": "记忆库目录（留空 = plugin_data/memory）",
     "type": "string",
     "default": ""
+  },
+  "state_inject_enabled": {
+    "description": "回复前注入角色当前状态（活动/体力/心情/情绪/关系）",
+    "hint": "只注入一句事实描述，不写台词；关掉则完全不加。默认开。",
+    "type": "bool",
+    "default": true
+  },
+  "intimacy_enabled": {
+    "description": "亲密语气模块（默认关）",
+    "hint": "开启后仅在主人私聊里，给模型一句「可以更亲近、但不主动引导」的语气提示；不含任何数值，不写进面板/日志/导出。群聊永不注入。",
+    "type": "bool",
+    "default": false
   }
 }
