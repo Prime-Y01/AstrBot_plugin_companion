@@ -162,6 +162,16 @@ class MemoryHookTests(unittest.TestCase):
         block = asyncio.run(hooks.recall(FakeEvent(text="南京出差", msg_id="b2"), req))
         self.assertIn("南京", block)
 
+    def test_v083_predicates_are_accepted(self):
+        """v0.8.3 回归：容易/常去/要/准备/戴 这些谓词的句子不能被拒。"""
+        cases = ["我戴眼镜", "我嗓子容易哑", "我周末常去图书馆", "我下个月要搬家",
+                 "我准备换个工作", "我常用这个牌子"]
+        for text in cases:
+            self.assertIsNotNone(
+                asyncio.run(self._hooks().remember(FakeEvent(text=text, msg_id="p" + text), FakeResp())),
+                f"应被接受: {text}",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
