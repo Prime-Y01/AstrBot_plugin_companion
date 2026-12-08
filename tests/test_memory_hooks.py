@@ -133,6 +133,35 @@ class MemoryHookTests(unittest.TestCase):
         self.assertEqual("", asyncio.run(hooks.recall(FakeEvent(), req)))
         self.assertIsNone(asyncio.run(hooks.remember(FakeEvent(), FakeResp())))
 
+    def test_weather_question_injects_nothing(self):
+        """v0.8.1 回归：闲聊问题不该召回一条不相干的事实。"""
+        hooks = self._hooks()
+        event = FakeEvent(text="记住他今天隔很久才理我，闹别扭", msg_id="w1")
+        self.assertIsNotNone(asyncio.run(hooks.remember(event, FakeResp())))
+        req = FakeReq()
+        block = asyncio.run(hooks.recall(FakeEvent(text="今天天气怎么样", msg_id="w2"), req))
+        self.assertEqual("", block)
+        self.assertEqual([], req.extra_user_content_parts)
+
+    def test_stopwords_do_not_match(self):
+        hooks = self._hooks()
+        asyncio.run(hooks.remember(FakeEvent(text="记住他今天隔很久才理我", msg_id="s1"), FakeResp()))
+        req = FakeReq()
+        # “今天”是停用词，单独出现不该命中
+        self.assertEqual("", asyncio.run(hooks.recall(FakeEvent(text="今天", msg_id="s2"), req)))
+
+    def test_bad_timestamp_does_not_break_recall(self):
+        hooks = self._hooks()
+        asyncio.run(hooks.remember(FakeEvent(text="记住我下周三要去南京出差", msg_id="b1"), FakeResp()))
+        # 把时间戳改成坏值，逐条降级而不是整段失败
+        import sqlite3
+        conn = sqlite3.connect(str(self.core.db_path))
+        conn.execute("UPDATE facts SET first_seen = 'not-a-time'")
+        conn.commit(); conn.close()
+        req = FakeReq()
+        block = asyncio.run(hooks.recall(FakeEvent(text="南京出差", msg_id="b2"), req))
+        self.assertIn("南京", block)
+
 
 if __name__ == "__main__":
     unittest.main()

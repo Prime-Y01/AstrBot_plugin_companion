@@ -10,7 +10,7 @@ _SENTENCE = re.compile(r"((?:[^。！？!?；;\r\n.]|(?<=\d)\.(?=\d))+)([。！�
 _REMEMBER = re.compile(r"^(?:请|请你|帮我)?记住[：:，,\s]*")
 _GREETING = re.compile(r"^(?:你好呀?|您好|早上好|晚上好|晚安|嗨|哈喽|谢谢你?)(?:[啊呀啦哦~～\s]*[，,]\s*)")
 _QUESTION = re.compile(
-    r"(?:[吗嘛呢么][呀啊哦]?$|是否|能否|可否|有无|为何|如何|为什么|怎么|怎样|什么|谁|哪里|哪儿|哪[个些位家天种本]|几[点时号岁个次天]|多少|多久|多大|多远|"
+    r"(?:[吗嘛呢么][呀啊哦]?$|是否|能否|可否|有无|为何|如何|为什么|怎么|怎样|什么|谁|哪里|哪儿|哪[个些位家天种本]|几[点时号岁个次天]|多少|多久|多大|多远|[哪啥几][呀啊哦]?$|"
     r"有没有|([\u3400-\u9fff])[不没]\1|可不可以|喜不喜欢|(?<!我)还是.+$)"
 )
 _DIRECTIVE = re.compile(
@@ -40,10 +40,10 @@ def first_statement(text: str) -> str | None:
             continue
         remember = _REMEMBER.match(sentence)
         body = sentence[remember.end():].strip() if remember else sentence
-        if (sum(char.isalnum() for char in body) < 6 or _QUESTION.search(body)
-                or _DIRECTIVE.search(body) or _COMMAND_SUBJECT.match(body)):
+        if _QUESTION.search(body) or _DIRECTIVE.search(body) or _COMMAND_SUBJECT.match(body):
             continue
-        if remember:
+        short = sum(char.isalnum() for char in body) < 4
+        if remember and not short:
             return sentence
         for cue in _PREDICATE.finditer(body):
             subject = body[:cue.start()].strip()
@@ -51,6 +51,8 @@ def first_statement(text: str) -> str | None:
             if not subject or not _SUBJECT.fullmatch(subject):
                 continue
             if complement.startswith('的') or subject.startswith(('关于', '有关', '谢谢', '感谢', '祝你')):
+                continue
+            if short and (subject != '我' or not complement.isalnum()):
                 continue
             if complement and any(char.isalnum() for char in complement):
                 return sentence

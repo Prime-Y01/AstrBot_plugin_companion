@@ -43,7 +43,14 @@ class MemoryHooks:
             block = '相关记忆（历史记录）'
             initial = block
             for row in rows[:3]:
-                when = datetime.fromtimestamp(row['ts']).astimezone().strftime('%Y-%m-%d %H:%M') if row['ts'] else '时间未知'
+                try:
+                    when = (
+                        datetime.fromtimestamp(row['ts']).astimezone().strftime('%Y-%m-%d %H:%M')
+                        if row['ts'] else '时间未知'
+                    )
+                except (OSError, OverflowError, TypeError, ValueError):
+                    # Old or corrupt timestamps must not drop the whole block.
+                    when = '时间未知'
                 source = str(row['source'] or '来源未知').splitlines()[0][:32]
                 prefix = f'\n#{row["id"]} [{source} · {when}] '
                 remaining = budget - len(block) - len(prefix)
@@ -88,3 +95,42 @@ class MemoryHooks:
             return await asyncio.to_thread(self.store.forget, atom_id, undo=undo)
         except Exception:
             return False
+
+    async def undo(self, atom_id) -> bool:
+        """Restore a soft-deleted atom."""
+        return await self.forget(atom_id, undo=True)
+
+    async def status(self) -> dict:
+        """Return counts for the `/memory status` view; never raises."""
+        try:
+            return await asyncio.to_thread(self.store.status)
+        except Exception:
+            return {}
+
+    async def search(self, query: str, limit: int = 10) -> list[dict]:
+        """Return matching atoms without injecting them; used by `/memory search`."""
+        if not str(query or '').strip():
+            return []
+        try:
+            rows = await asyncio.to_thread(self.store.recall, str(query), 0.0)
+        except Exception:
+            return []
+        return rows[: max(1, int(limit))]
+
+    async def export_jsonl(self, path) -> int:
+        """Write active atoms as JSON lines; returns the number written."""
+        try:
+            return await asyncio.to_thread(self.store.export_jsonl, path)
+        except Exception:
+            return 0
+
+    async def import_jsonl(self, path) -> int:
+        """Import atoms from JSON lines; refuses to overwrite a non-empty store."""
+        try:
+            return await asyncio.to_thread(self.store.import_jsonl, path)
+        except Exception:
+            return 0
+
+    async def export(self, path) -> int:
+        """Alias kept for the `/memory export` command surface."""
+        return await self.export_jsonl(path)

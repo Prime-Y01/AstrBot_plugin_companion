@@ -14,6 +14,26 @@ from pathlib import Path
 
 
 _SOURCE = "after_chat"
+# Question scaffolding and fillers: matching on these alone must not inject a
+# memory ("今天天气怎么样" should not pull in an unrelated fact).
+_STOP = {
+    "今天", "现在", "刚才", "帮我", "请问", "怎么", "什么", "为什么", "多少",
+    "可以", "能否", "是否", "我们", "你们", "他们", "自己", "知道", "告诉",
+    "一个", "一下", "这个", "那个", "然后", "还是", "就是", "没有", "已经",
+    "是不是", "有没有", "怎么样", "什么样", "怎么办",
+}
+# Common paraphrase bridges. Keys and values are single bigrams or short words
+# that the caller's question may use instead of the stored wording.
+_EXPAND = {
+    "猫": ("养", "橘猫"),
+    "多大": ("岁", "年纪"),
+    "工作": ("做", "设计", "上班", "职业"),
+    "在哪": ("在", "落", "放", "位置"),
+    "哪条线": ("地铁", "号线"),
+    "什么颜色": ("色",),
+    "几点": ("点", "起床"),
+    "什么时候": ("时间", "哪天"),
+}
 _HAN = r"\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\U00020000-\U000323af"
 _RUN = re.compile(rf"[{_HAN}]+|[^\W_{_HAN}]+")
 _HAN_CHAR = re.compile(rf"[{_HAN}]")
@@ -138,7 +158,7 @@ class AtomStore:
     def recall(self, query: str, min_score: float) -> list[dict]:
         """Apply min_score to lexical coverage weighted by recency and importance."""
         now = time.time()
-        terms = list(_terms(query))
+        terms = [term for term in _terms(query) if term not in _STOP]
         if not terms:
             return []
         query_terms = set(terms)
@@ -223,3 +243,68 @@ class AtomStore:
                     "WHERE id=? AND status='active' AND valid_to IS NULL", (time.time(), atom_id),
                 )
             return cur.rowcount == 1
+
+    def status(self) -> dict:
+        """Return store counts for `/memory status`; safe on an empty database."""
+        try:
+            with closing(self._connect("ro")) as conn:
+                conn.execute("BEGIN")
+                row = conn.execute(
+                    "SELECT SUM(status='active'), COUNT(*), SUM(status='archived'), "
+                    "SUM(status='deleted') FROM facts"
+                ).fetchone()
+                indexed = conn.execute("SELECT COUNT(*) FROM facts_fts").fetchone()[0]
+        except sqlite3.Error:
+            return {}
+        size = self.db_path.stat().st_size if self.db_path.is_file() else 0
+        return {
+            "active": int(row[0] or 0),
+            "total": int(row[1] or 0),
+            "archived": int(row[2] or 0),
+            "deleted": int(row[3] or 0),
+            "indexed": int(indexed or 0),
+            "bytes": size,
+        }
+
+    def export_jsonl(self, path) -> int:
+        """Write active facts as JSON lines and return the count."""
+        with closing(self._connect("ro")) as conn:
+            conn.execute("BEGIN")
+            rows = conn.execute(
+                "SELECT id, content, source, COALESCE(last_seen, first_seen, valid_from) "
+                "FROM facts WHERE status='active' AND valid_to IS NULL ORDER BY id"
+            ).fetchall()
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with path.open("w", encoding="utf-8") as stream:
+            for atom_id, content, source, stamp in rows:
+                stream.write(
+                    json.dumps(
+                        {"id": atom_id, "text": content, "source": source, "ts": _epoch(stamp)},
+                        ensure_ascii=False,
+                    )
+                    + "\n"
+                )
+        return len(rows)
+
+    def import_jsonl(self, path) -> int:
+        """Import facts from JSON lines; refuses to touch a non-empty store."""
+        with closing(self._connect("ro")) as conn:
+            conn.execute("BEGIN")
+            if conn.execute("SELECT 1 FROM facts LIMIT 1").fetchone():
+                raise RuntimeError("store not empty")
+        added = 0
+        with Path(path).open(encoding="utf-8") as stream:
+            for line in stream:
+                line = line.strip()
+                if not line:
+                    continue
+                row = json.loads(line)
+                text = str(row.get("text") or "").strip()
+                if not text:
+                    continue
+                stamp = _epoch(row.get("ts")) or time.time()
+                key = hashlib.sha256(("import:" + text).encode()).hexdigest()
+                if self.remember(text, key, stamp):
+                    added += 1
+        return added
