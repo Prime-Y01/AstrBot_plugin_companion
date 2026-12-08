@@ -33,6 +33,11 @@ from .engine.paths import (
 )
 from .engine.store import Store
 
+try:
+    from .memory.core import Core as MemoryCore
+except Exception:  # noqa: BLE001 - 记忆坏了不能挡住插件
+    MemoryCore = None
+
 PLUGIN_NAME = "astrbot_plugin_companion"
 PANEL_HOST = "127.0.0.1"
 
@@ -156,6 +161,24 @@ class CompanionPlugin(Star):
         }
         self.store = Store(self.state_dir)
         self.plugin_store = Store(self.plugin_dir)
+
+        # 内置记忆：自己的 SQLite，落在 plugin_data/memory，不碰 AstrBot 记忆库
+        self.memory_core = None
+        backend = str(self.cfg.get("memory_backend") or "core").strip().lower()
+        if self.features["memory"] and backend == "core" and MemoryCore is not None:
+            mem_dir = resolve_path(
+                self.cfg.get("memory_dir"), "", self.plugin_dir / "memory", base=self.plugin_dir
+            )
+            try:
+                self.memory_core = MemoryCore(
+                    mem_dir, demo=bool(self.cfg.get("demo_mode", True))
+                )
+                self.memory_core.refresh_export(self.store.path("exports/memory_export.json"))
+                logger.info("[companion] memory core ready: %s (%s facts)",
+                            mem_dir, self.memory_core.count())
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("[companion] memory core failed: %s", exc)
+                self.memory_core = None
 
         if self.external:
             self.features["sim"] = False
@@ -283,9 +306,17 @@ class CompanionPlugin(Star):
                     modules=self.modules,
                     memory_interval=self.chat_memory_interval,
                     templates=self.templates,
+                    memory_core=self.memory_core,
                 )
             if result.get("memory"):
                 logger.debug("[companion] chat memory +1")
+            if self.memory_core is not None and result.get("memory"):
+                try:
+                    self.memory_core.refresh_export(
+                        self.store.path("exports/memory_export.json")
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
         except Exception as exc:  # noqa: BLE001
             logger.warning("[companion] chat bridge: %s", exc)
 

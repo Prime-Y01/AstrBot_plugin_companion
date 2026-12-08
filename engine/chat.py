@@ -86,7 +86,7 @@ def _touch_emotion(store, now, text, templates=None):
 
 def on_message(store: Store, text_value, is_owner=True, now=None,
                remember=True, growth=True, memory_interval=120, templates=None,
-               modules=None):
+               modules=None, memory_core=None):
     """Update mood/activity/emotion/today/memory from one real owner message."""
     text_value = (text_value or "").strip()
     if not text_value:
@@ -127,6 +127,9 @@ def on_message(store: Store, text_value, is_owner=True, now=None,
         last_memory = 0
     if remember and len(text_value) >= 4 and now - last_memory >= max(10, int(memory_interval)):
         memory_item = append_memory(store, "你说：" + text_value[:140], kind="事件", tags=["对话"], now=now)
+        if memory_core is not None:
+            # 同一个事实也写进内置记忆库（面板星图和数据都在自己库里）
+            memory_core.remember("你说：" + text_value[:140], kind="对话", now=now)
         store.write("chat_state.json", {"last_memory_at": int(now)})
 
     growth_key = maybe_add_first(store, text_value, now) if growth else None

@@ -1,6 +1,6 @@
 # 予其真实 · AstrBot 插件
 
-**v0.6.0** · 2026-12-08
+**v0.7.0** · 2026-12-08
 
 一个独立的「予其真实」面板，加上一套轻量的状态引擎。装进 AstrBot 后：
 
@@ -89,22 +89,24 @@ AstrBot/data/plugin_data/astrbot_plugin_companion/
 | `growth_enabled` | 不再识别「第一次」里程碑，面板不显示成长卡 |
 | `proactive_enabled` | 引擎完全不做主动判定 |
 | `panel_enabled` | 不启动面板，`/面板` 提示已关闭 |
-| `memory_enabled` | 不接记忆（默认就是关着记忆后端的） |
+| `memory_enabled` | 记忆整块关掉：不建库、不写入、面板记忆页留空 |
 
 全部默认开启；想精简就关。关掉不等于卸载——模块代码还在，只是不跑。
 
-### 记忆（可选）
+### 记忆（默认自带，可关）
 
-默认 `memory_backend = none`，不读不写任何记忆库。要用就起一个外部记忆服务，然后：
+v0.7 起**记忆随包内置**，不用另装服务：
 
-```json
-"memory_backend": "http",
-"memory_url": "http://127.0.0.1:8790",
-"memory_timeout": 3
-```
+| `memory_backend` | 行为 |
+|---|---|
+| `core`（默认） | 用包内记忆核心：自己的 SQLite，落在 `plugin_data/astrbot_plugin_companion/memory/memory.db`，**不碰 AstrBot 记忆库** |
+| `http` | 接外部记忆服务（`memory_url`），给想外接的人 |
+| `none` | 完全关闭 |
 
-服务只要实现 `POST /recall {query, limit}` → `{"items": ["..."]}`、`POST /remember {text, kind}`、
-`POST /forget {id}` 三个接口。**服务挂了只会返回空，不会卡聊天**。
+- 首次启动建空库；`demo_mode = true` 时写 6 条示例事实，装上就能看到星图；
+- 检索是 SQLite FTS5 + BM25；装了 `faiss` + `numpy` 才启用向量检索，**没装就纯关键词，不崩**；
+- `memory_enabled = false` 时整块关掉，不建库、不写入。
+
 详见 [docs/memory.md](docs/memory.md)。
 
 ## 配置

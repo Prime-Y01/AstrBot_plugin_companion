@@ -1,14 +1,47 @@
-# 记忆接口
+# 记忆
 
-> **状态：接口已就绪，后端由你自己接。** 默认 `memory_backend = none`，
-> 不读不写任何记忆库；配成 `http` 就调外部记忆服务，服务挂了只返回空。
+> **v0.7.0 起随包内置。** 不用另跑服务，装上就有记忆库。
 
-## 两种用法
+## 三种后端
 
-| 配置 | 行为 |
-|---|---|
-| `memory_backend = none`（默认） | `recall()` 返回 `[]`，不连任何服务 |
-| `memory_backend = http` | 用 `engine/memory_http.py` 调 `memory_url` 上的服务 |
+| `memory_backend` | 行为 | 数据放哪 |
+|---|---|---|
+| `core`（默认） | 包内记忆核心：SQLite + FTS5/BM25（可选 FAISS 向量） | `plugin_data/astrbot_plugin_companion/memory/memory.db` |
+| `http` | 调外部记忆服务 `memory_url` | 你自己服务那边 |
+| `none` | 关闭 | 不建库 |
+
+**永远不碰 AstrBot 自己的记忆库，也不碰任何 `livingmemory.db`。** 每个安装一份自己的库。
+
+## 首次启动
+
+- 建空库（`memory.db` + WAL）；
+- `demo_mode = true`（默认）时写 6 条示例事实，面板「记忆」页立刻有星图；
+- 同时把库导出成 `exports/memory_export.json`（面板读的就是这个文件）。
+
+## 检索
+
+- 默认 **FTS5 + BM25 关键词检索**，中文用 jieba 分词；
+- 没装 jieba 时退化为字符切分，**不会报错**；
+- 装了 `faiss` + `numpy` 且配置了嵌入服务，才启用向量检索；否则跳过；
+- 服务/库出任何问题，`recall()` 只返回空，不会卡住回话。
+
+## 写入
+
+- 主人私聊（`chat_memory = true` 且距上次 ≥ `chat_memory_interval` 秒）会写一条；
+- 同时写进 `exports/memory_export.json` 和内置库；
+- 软删除：`forget(id)` 只把状态标成 `archived`，不物理删。
+
+## 依赖（requirements.txt）
+
+```
+numpy>=1.24
+jieba>=0.42
+# faiss-cpu 可选：装不上不影响使用
+```
+
+AstrBot 会在装插件时解析 `requirements.txt`；三个依赖都失败也能跑，只是检索退化成最朴素的关键词匹配。
+
+## 想外接自己的记忆
 
 ```json
 "memory_backend": "http",
@@ -16,49 +49,10 @@
 "memory_timeout": 3
 ```
 
-## 现在是什么状态
+服务实现三个接口即可：
 
-本包**不带记忆后端**，也不读写任何记忆库（不碰 `livingmemory.db`，不新建库）。
-
-`engine/memory.py` 里只有一个钩子：
-
-```python
-def recall(store, query, limit=3, backend=None):
-    """返回与 query 相关的记忆片段；没有后端时返回空列表。"""
 ```
-
-- 不传 `backend` → **返回 `[]`**，调用方必须能接受「这次什么都没想起来」；
-- 传了 `backend` → 调 `backend.recall(query, limit=...)`，异常会被吞掉（记忆坏了不能影响回话）。
-
-## 为什么要自己接
-
-记忆是**最贴身、最私人的数据**，不同人用的库、存的粒度、能不能删，都不一样。
-所以这个包不替别人决定：只给接口，库和检索由使用者自己接。
-
-## 接的时候要满足什么
-
-`backend` 只需要三个方法（与记忆管理的 `memory_api` 同签名）：
-
-| 方法 | 说明 |
-|---|---|
-| `recall(query, limit=3)` | 返回**短文本片段列表**，越相关越靠前；没有就返回 `[]` |
-| `remember(text, kind=None)` | 存一条；本包目前不主动调 |
-| `forget(item_id)` | 删/软删一条；本包目前不主动调 |
-
-示例（伪代码）：
-
-```python
-class MyMemory:
-    def recall(self, query, limit=3): ...
-    def remember(self, text, kind=None): ...
-    def forget(self, item_id): ...
-
-memory.recall(store, "他答应过什么", limit=3, backend=MyMemory())
+POST /recall   {query, limit} -> {"items": ["..."]}
+POST /remember {text, kind}
+POST /forget   {id}
 ```
-
-## 还没定的
-
-- 检索参数（k 取多少、要不要重排）——现在由服务端决定，客户端只传 `limit`；
-- 注入位置（系统提示 / 用户消息前 / 尾注）——本包只提供 `recall()`，注入由宿主决定；
-- 记忆为空时的降级话术；
-- 与「今日线」「成长里程碑」的边界。

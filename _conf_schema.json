@@ -47,13 +47,14 @@
     "default": true
   },
   "memory_backend": {
-    "description": "记忆后端：none = 不接（默认），http = 调外部记忆服务",
-    "hint": "选 http 时填 memory_url；失败只会返回空，不影响回话。",
+    "description": "记忆后端：core = 包内自带（默认），http = 外部服务，none = 关闭",
+    "hint": "core 会在 plugin_data 下建自己的 memory.db，不碰 AstrBot 记忆库；没装 faiss 时自动降级为关键词检索。",
     "type": "string",
-    "default": "none",
+    "default": "core",
     "options": [
-      "none",
-      "http"
+      "core",
+      "http",
+      "none"
     ]
   },
   "memory_url": {
@@ -171,5 +172,10 @@
     "description": "显示隔离模拟页（插件自带 sim/sim_her.py，只跑示例数据；默认开启）",
     "type": "bool",
     "default": true
+  },
+  "memory_dir": {
+    "description": "记忆库目录（留空 = plugin_data/memory）",
+    "type": "string",
+    "default": ""
   }
 }
