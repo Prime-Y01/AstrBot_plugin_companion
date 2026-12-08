@@ -164,7 +164,8 @@
     "default": true
   },
   "memory_enabled": {
-    "description": "显示记忆页",
+    "description": "自动回忆（默认开启，可单关）",
+    "hint": "开启后回复前会按预算注入相关记忆，回复后从主人私聊记一条陈述；群聊和非主人一律不写。",
     "type": "bool",
     "default": true
   },
@@ -189,5 +190,17 @@
     "hint": "开启后仅在主人私聊里，给模型一句「可以更亲近、但不主动引导」的语气提示；不含任何数值，不写进面板/日志/导出。群聊永不注入。",
     "type": "bool",
     "default": false
+  },
+  "memory_budget_tokens": {
+    "description": "记忆段预算（按字符计，含标签）",
+    "hint": "默认 256，硬上限 800；超出时末条会被截短。名字沿用旧键，实际按字符算。",
+    "type": "int",
+    "default": 256
+  },
+  "memory_min_score": {
+    "description": "召回最低相关度",
+    "hint": "低于该值的历史条目不注入；默认 0.15。",
+    "type": "float",
+    "default": 0.15
   }
 }

@@ -37,6 +37,11 @@ from .engine.paths import (
 from .engine.store import Store
 
 try:
+    from .memory.hooks import MemoryHooks
+except Exception:  # noqa: BLE001
+    MemoryHooks = None
+
+try:
     from .memory.core import Core as MemoryCore
 except Exception:  # noqa: BLE001 - 记忆坏了不能挡住插件
     MemoryCore = None
@@ -181,6 +186,26 @@ class CompanionPlugin(Star):
                 logger.warning("[companion] memory core failed: %s", exc)
                 self.memory_core = None
 
+        self.memory_hooks = None
+        owner_first = next(iter(self.owner_ids), "")
+        if self.memory_core is not None and MemoryHooks is not None and owner_first:
+            try:
+                self.memory_hooks = MemoryHooks(
+                    str(self.memory_core.db_path),
+                    owner_first,
+                    {
+                        "memory_enabled": bool(self.cfg.get("memory_enabled", True)),
+                        "memory_budget_tokens": int(self.cfg.get("memory_budget_tokens") or 256),
+                        "memory_min_score": float(self.cfg.get("memory_min_score") or 0.15),
+                    },
+                )
+                logger.info("[companion] memory hooks ready (owner=%s)", owner_first)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("[companion] memory hooks failed: %s", exc)
+                self.memory_hooks = None
+        elif self.memory_core is not None:
+            logger.info("[companion] memory hooks idle: set owner_ids to enable auto recall")
+
         if self.external:
             self.features["sim"] = False
         else:
@@ -302,7 +327,8 @@ class CompanionPlugin(Star):
                     text_value,
                     is_owner=is_owner,
                     now=time.time(),
-                    remember=self.chat_memory,
+                    # 记忆由 hooks 统一写入，旧路径关掉避免双写
+                    remember=self.chat_memory and self.memory_hooks is None,
                     growth=self.chat_growth and self.modules["growth"],
                     modules=self.modules,
                     memory_interval=self.chat_memory_interval,
@@ -342,6 +368,9 @@ class CompanionPlugin(Star):
                 )
                 if tone:
                     inject.apply(req, tone)
+            if self.memory_hooks is not None:
+                # 记忆接口自己往 req 追加一段，只调用一次，勿再拼接
+                await self.memory_hooks.recall(event, req)
         except Exception as exc:  # noqa: BLE001 - 注入失败不能挡住回复
             logger.warning("[companion] inject: %s", exc)
 
@@ -365,6 +394,16 @@ class CompanionPlugin(Star):
             return bool(event.is_admin())
         except Exception:  # noqa: BLE001
             return False
+
+    @filter.on_llm_response()
+    async def remember_reply(self, event: AstrMessageEvent, resp) -> None:
+        """回复完成后，从主人私聊里记一条陈述；群聊和非主人不写。"""
+        if self.memory_hooks is None:
+            return
+        try:
+            await self.memory_hooks.remember(event, resp)
+        except Exception as exc:  # noqa: BLE001 - 记忆失败不能影响回复
+            logger.warning("[companion] memory remember: %s", exc)
 
     @filter.command("面板")
     async def panel_cmd(self, event: AstrMessageEvent):
