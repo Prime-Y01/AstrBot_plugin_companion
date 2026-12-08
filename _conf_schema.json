@@ -202,5 +202,29 @@
     "hint": "低于该值的历史条目不注入；默认 0.15。",
     "type": "float",
     "default": 0.15
+  },
+  "memory_semantic_min_score": {
+    "description": "语义召回最低相似度",
+    "hint": "默认 0.70；只在启用向量索引时生效，低于该值不注入。",
+    "type": "float",
+    "default": 0.7
+  },
+  "memory_embedding_url": {
+    "description": "嵌入服务地址（可选，如 http://127.0.0.1:8790/v1/embeddings）",
+    "hint": "留空 + 有缓存文件 = 只用本地缓存，不联网；都不填则语义静默关闭，只用词面召回。",
+    "type": "string",
+    "default": ""
+  },
+  "memory_embedding_cache": {
+    "description": "嵌入缓存文件（JSON：文本 -> 向量）",
+    "hint": "给迁移库回补向量后，可只用缓存跑，不联网、不发文本。",
+    "type": "string",
+    "default": ""
+  },
+  "memory_embedding_model": {
+    "description": "嵌入模型名",
+    "hint": "默认 BAAI/bge-m3；令牌走环境变量 COMPANION_MEMORY_EMBED_TOKEN（不写进配置）。",
+    "type": "string",
+    "default": "BAAI/bge-m3"
   }
 }

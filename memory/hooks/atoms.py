@@ -6,6 +6,8 @@ import json
 import math
 import re
 import sqlite3
+
+from .scope import VISIBLE_ATOM, register_scope
 import time
 import unicodedata
 from contextlib import closing
@@ -149,17 +151,24 @@ def _link_versions(conn, atom_id, slot, window_key, stamp):
 class AtomStore:
     """Short-lived SQLite connections. The caller owns schema initialization."""
 
-    def __init__(self, db_path: str | Path):
+    def __init__(self, db_path: str | Path, config=None):
         self.db_path = Path(db_path).resolve()
+        from .providers import semantic_index
+        self.semantic = semantic_index(self.db_path, config or {})
+        self.semantic_min_score = float((config or {}).get('memory_semantic_min_score', 0.70))
 
     def _connect(self, mode: str) -> sqlite3.Connection:
-        return sqlite3.connect(f"{self.db_path.as_uri()}?mode={mode}", uri=True, timeout=1)
+        conn = sqlite3.connect(f"{self.db_path.as_uri()}?mode={mode}", uri=True, timeout=.12)
+        register_scope(conn)
+        return conn
 
-    def recall(self, query: str, min_score: float) -> list[dict]:
+    def recall(self, query: str, min_score: float, limit: int = 3) -> list[dict]:
         """Apply min_score to lexical coverage weighted by recency and importance."""
+        started = time.monotonic()
+        limit = max(0, min(50, int(limit)))
         now = time.time()
         terms = [term for term in _terms(query) if term not in _STOP]
-        if not terms:
+        if not query.strip() or not limit:
             return []
         query_terms = set(terms)
         candidates = {}
@@ -172,7 +181,7 @@ class AtomStore:
                     "SELECT f.id, f.content, f.source, COALESCE(f.valid_from, f.first_seen, f.last_seen), "
                     "COALESCE(f.last_seen, f.valid_from, f.first_seen), CAST(f.importance AS REAL) "
                     "FROM facts_fts CROSS JOIN facts f ON f.id = facts_fts.fact_id "
-                    "WHERE facts_fts MATCH ? AND f.status = 'active' AND f.valid_to IS NULL "
+                    f"WHERE ({VISIBLE_ATOM}) AND facts_fts MATCH ? AND f.status = 'active' AND f.valid_to IS NULL "
                     "ORDER BY rank LIMIT 64", (expression,),
                 )
                 for atom_id, text, source, stamp, seen, importance in rows:
@@ -194,7 +203,16 @@ class AtomStore:
                         "source": source, "ts": _epoch(stamp),
                     })
         ordered = sorted(candidates.values(), key=lambda item: (-item[0], -item[1], -item[2]["id"]))
-        return [item[2] for item in ordered[:3]]
+        lexical = [item[2] for item in ordered[:limit]]
+        remaining = int(660 - 1000 * (time.monotonic() - started))
+        if self.semantic is None or remaining <= 0:
+            return lexical
+        try:
+            semantic = self.semantic.search(query, limit=limit, min_score=max(self.semantic_min_score, min_score), timeout_ms=remaining)
+        except Exception:
+            return lexical
+        seen = {row["id"] for row in semantic}
+        return (semantic + [row for row in lexical if row["id"] not in seen])[:limit]
 
     def remember(self, text: str, window_key: str, stamp: float) -> int | None:
         """Atomically add a fact and its index entry once per source window."""
@@ -221,7 +239,12 @@ class AtomStore:
             slot = _slot(body)
             if slot:
                 _link_versions(conn, atom_id, slot, window_key, stamp)
-            return atom_id
+        if self.semantic is not None:
+            try:
+                self.semantic.index_fact(atom_id)
+            except Exception:
+                pass  # Backfill can retry; the atom and lexical index committed together.
+        return atom_id
 
     def forget(self, atom_id: int, undo: bool = False) -> bool:
         """Soft-delete an active fact, or restore a previously soft-deleted fact."""
@@ -232,79 +255,14 @@ class AtomStore:
                 if row is None or _metadata(row[0]).get('superseded_by') is not None:
                     return False
                 cur = conn.execute(
-                    "UPDATE facts SET status='active', valid_to=NULL "
-                    "WHERE id=? AND status='deleted' AND valid_to IS NOT NULL "
+                    "UPDATE facts AS f SET status='active', valid_to=NULL "
+                    f"WHERE ({VISIBLE_ATOM}) AND f.id=? AND f.status='deleted' AND valid_to IS NOT NULL "
                     "AND NOT EXISTS (SELECT 1 FROM facts successor "
-                    "WHERE successor.supersedes_id=facts.id)", (atom_id,),
+                    "WHERE successor.supersedes_id=f.id)", (atom_id,),
                 )
             else:
                 cur = conn.execute(
-                    "UPDATE facts SET status='deleted', valid_to=? "
-                    "WHERE id=? AND status='active' AND valid_to IS NULL", (time.time(), atom_id),
+                    "UPDATE facts AS f SET status='deleted', valid_to=? "
+                    f"WHERE ({VISIBLE_ATOM}) AND f.id=? AND f.status='active' AND valid_to IS NULL", (time.time(), atom_id),
                 )
             return cur.rowcount == 1
-
-    def status(self) -> dict:
-        """Return store counts for `/memory status`; safe on an empty database."""
-        try:
-            with closing(self._connect("ro")) as conn:
-                conn.execute("BEGIN")
-                row = conn.execute(
-                    "SELECT SUM(status='active'), COUNT(*), SUM(status='archived'), "
-                    "SUM(status='deleted') FROM facts"
-                ).fetchone()
-                indexed = conn.execute("SELECT COUNT(*) FROM facts_fts").fetchone()[0]
-        except sqlite3.Error:
-            return {}
-        size = self.db_path.stat().st_size if self.db_path.is_file() else 0
-        return {
-            "active": int(row[0] or 0),
-            "total": int(row[1] or 0),
-            "archived": int(row[2] or 0),
-            "deleted": int(row[3] or 0),
-            "indexed": int(indexed or 0),
-            "bytes": size,
-        }
-
-    def export_jsonl(self, path) -> int:
-        """Write active facts as JSON lines and return the count."""
-        with closing(self._connect("ro")) as conn:
-            conn.execute("BEGIN")
-            rows = conn.execute(
-                "SELECT id, content, source, COALESCE(last_seen, first_seen, valid_from) "
-                "FROM facts WHERE status='active' AND valid_to IS NULL ORDER BY id"
-            ).fetchall()
-        path = Path(path)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("w", encoding="utf-8") as stream:
-            for atom_id, content, source, stamp in rows:
-                stream.write(
-                    json.dumps(
-                        {"id": atom_id, "text": content, "source": source, "ts": _epoch(stamp)},
-                        ensure_ascii=False,
-                    )
-                    + "\n"
-                )
-        return len(rows)
-
-    def import_jsonl(self, path) -> int:
-        """Import facts from JSON lines; refuses to touch a non-empty store."""
-        with closing(self._connect("ro")) as conn:
-            conn.execute("BEGIN")
-            if conn.execute("SELECT 1 FROM facts LIMIT 1").fetchone():
-                raise RuntimeError("store not empty")
-        added = 0
-        with Path(path).open(encoding="utf-8") as stream:
-            for line in stream:
-                line = line.strip()
-                if not line:
-                    continue
-                row = json.loads(line)
-                text = str(row.get("text") or "").strip()
-                if not text:
-                    continue
-                stamp = _epoch(row.get("ts")) or time.time()
-                key = hashlib.sha256(("import:" + text).encode()).hexdigest()
-                if self.remember(text, key, stamp):
-                    added += 1
-        return added

@@ -56,3 +56,32 @@ POST /recall   {query, limit} -> {"items": ["..."]}
 POST /remember {text, kind}
 POST /forget   {id}
 ```
+
+
+## 语义召回（可选）
+
+默认词面（FTS5/BM25），不联网。启用方式：
+
+```jsonc
+"memory_embedding_url": "http://127.0.0.1:8790/v1/embeddings",
+"memory_embedding_cache": "plugin_data/.../memory/embed_cache.json",
+"memory_embedding_model": "BAAI/bge-m3",
+"memory_semantic_min_score": 0.70
+```
+
+- 令牌只走环境变量 `COMPANION_MEMORY_EMBED_TOKEN`；
+- 只配 `memory_embedding_cache` → 只用缓存向量，**不发文本**；
+- 三者都不配 → 语义静默关闭（不会报错，只用词面）；
+- 迁移旧库需回补向量：
+
+```python
+from memory.hooks.atoms import AtomStore
+store = AtomStore(db_path, {"memory_embedding_cache": cache, "memory_embedding_url": url})
+store.semantic.backfill(batch_size=64)   # 分批，最多 256/次，可重复调用
+```
+
+## 范围与边界
+
+- 向量索引跟着库走（同一 `memory.db`），不额外起服务；
+- 私有数据的向量不进包、不导出；
+- 面板星图迁移到新库的改造仍在后续版本。

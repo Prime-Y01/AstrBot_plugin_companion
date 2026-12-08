@@ -9,14 +9,15 @@ import time
 from datetime import datetime
 
 from .atoms import AtomStore
+from .ops import MemoryOperations
 from .statements import first_statement
 
 
-class MemoryHooks:
+class MemoryHooks(MemoryOperations):
     """Bind one instance's initialized database, trusted owner ID and config."""
 
     def __init__(self, db_path, owner_id, config):
-        self.store = AtomStore(db_path)
+        self.store = AtomStore(db_path, config)
         self.owner = str(owner_id or '').strip()
         self.config = config
 
@@ -86,51 +87,3 @@ class MemoryHooks:
             return await asyncio.to_thread(self.store.remember, atom, key, stamp)
         except Exception:
             return None
-
-    async def forget(self, atom_id, undo=False) -> bool:
-        """Soft-delete or restore an atom in this instance. Caller authenticates admins."""
-        if self.config.get('memory_enabled', False) is not True:
-            return False
-        try:
-            return await asyncio.to_thread(self.store.forget, atom_id, undo=undo)
-        except Exception:
-            return False
-
-    async def undo(self, atom_id) -> bool:
-        """Restore a soft-deleted atom."""
-        return await self.forget(atom_id, undo=True)
-
-    async def status(self) -> dict:
-        """Return counts for the `/memory status` view; never raises."""
-        try:
-            return await asyncio.to_thread(self.store.status)
-        except Exception:
-            return {}
-
-    async def search(self, query: str, limit: int = 10) -> list[dict]:
-        """Return matching atoms without injecting them; used by `/memory search`."""
-        if not str(query or '').strip():
-            return []
-        try:
-            rows = await asyncio.to_thread(self.store.recall, str(query), 0.0)
-        except Exception:
-            return []
-        return rows[: max(1, int(limit))]
-
-    async def export_jsonl(self, path) -> int:
-        """Write active atoms as JSON lines; returns the number written."""
-        try:
-            return await asyncio.to_thread(self.store.export_jsonl, path)
-        except Exception:
-            return 0
-
-    async def import_jsonl(self, path) -> int:
-        """Import atoms from JSON lines; refuses to overwrite a non-empty store."""
-        try:
-            return await asyncio.to_thread(self.store.import_jsonl, path)
-        except Exception:
-            return 0
-
-    async def export(self, path) -> int:
-        """Alias kept for the `/memory export` command surface."""
-        return await self.export_jsonl(path)

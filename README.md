@@ -1,6 +1,6 @@
 # 予其真实 · AstrBot 插件
 
-**v0.8.1** · 2026-12-09
+**v0.8.2** · 2026-12-09
 
 一个独立的「予其真实」面板，加上一套轻量的状态引擎。装进 AstrBot 后：
 
@@ -156,6 +156,25 @@ v0.7 起**记忆随包内置**，不用另装服务：
 - 面板星图仍读 `exports/memory_export.json`，读新库的改造在后续版本。
 
 > 需要配置 `owner_ids`：自动记忆只认明确的主人；没配则不召回也不写入（日志会提示）。
+
+### 语义召回（可选，默认词面）
+
+默认只用词面（FTS5 + BM25），**不联网**。想要语义召回，配下面四项：
+
+| 配置 | 作用 |
+|---|---|
+| `memory_embedding_url` | 嵌入服务地址，如 `http://127.0.0.1:8790/v1/embeddings` |
+| `memory_embedding_cache` | 本地缓存文件（JSON：文本 → 向量）；只填它 = 只用缓存，**不发任何文本** |
+| `memory_embedding_model` | 默认 `BAAI/bge-m3` |
+| `memory_semantic_min_score` | 语义命中下限，默认 0.70 |
+
+令牌**只走环境变量** `COMPANION_MEMORY_EMBED_TOKEN`，不写进配置、不进仓库。
+
+> **不设令牌 / 不配地址 / 不配缓存 → 语义静默关闭**，只用词面召回，不会报错。
+
+迁移过来的旧库要一次性回补向量，用插件里的：
+`store.semantic.backfill(batch_size=64)`（或 `memory` 包的 `backfill_fact_vectors`）。
+
 
 ## 配置
 

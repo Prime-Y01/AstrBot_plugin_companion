@@ -197,6 +197,12 @@ class CompanionPlugin(Star):
                         "memory_enabled": bool(self.cfg.get("memory_enabled", True)),
                         "memory_budget_tokens": int(self.cfg.get("memory_budget_tokens") or 256),
                         "memory_min_score": float(self.cfg.get("memory_min_score") or 0.15),
+                        "memory_semantic_min_score": float(
+                            self.cfg.get("memory_semantic_min_score") or 0.70),
+                        "memory_embedding_url": str(self.cfg.get("memory_embedding_url") or ""),
+                        "memory_embedding_cache": str(self.cfg.get("memory_embedding_cache") or ""),
+                        "memory_embedding_model": str(
+                            self.cfg.get("memory_embedding_model") or "BAAI/bge-m3"),
                     },
                 )
                 logger.info("[companion] memory hooks ready (owner=%s)", owner_first)
