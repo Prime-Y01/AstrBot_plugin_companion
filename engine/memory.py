@@ -90,3 +90,39 @@ def append_memory(store: Store, text_value, kind="事件", tags=None, now=None, 
     payload["generated_at"] = iso(now)
     store.write("exports/memory_export.json", payload)
     return item
+
+
+def recall(store: Store, query, limit=3, backend=None):
+    """Return memory snippets relevant to ``query``.
+
+    This package ships **no memory backend**: it is only a hook. The default
+    returns an empty list, so callers must handle "nothing remembered".
+
+    To plug a real memory in, pass ``backend`` exposing the same three calls
+    (this is the shape the Companion memory plugin uses)::
+
+        backend.recall(query, limit=3) -> list[str]
+        backend.remember(text, kind=None) -> None
+        backend.forget(item_id) -> None
+
+    Args:
+        store: State store (unused by the default backend).
+        query: What the character is trying to remember.
+        limit: Maximum snippets to return.
+        backend: Optional object with ``recall(query, limit=...)``.
+
+    Returns:
+        List of short text snippets; empty when no backend is wired.
+    """
+    if backend is None:
+        return []
+    try:
+        rows = backend.recall(str(query or ""), limit=int(limit or 3))
+    except Exception:  # noqa: BLE001 - memory must never break a reply
+        return []
+    out = []
+    for row in rows or []:
+        text = str(row).strip()
+        if text:
+            out.append(text)
+    return out[: max(1, int(limit or 3))]

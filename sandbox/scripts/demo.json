@@ -1,0 +1,7 @@
+[
+  {"at": "+1h30m", "text": "我先去忙了，晚上回来", "expect": "平稳"},
+  {"at": "+4h", "text": "我回来了", "expect": "情绪变好", "expect_reply": ["回来"]},
+  {"at": "+7h", "text": "今天好累", "expect": "关心/安慰", "expect_reply": ["坐"]},
+  {"at": "+1d2h", "text": "早", "expect": "打招呼"},
+  {"at": "+2d6h", "text": "对不起，昨天回来晚了，没顾上跟你说话", "expect": "安慰/哄", "expect_reply": ["缓"]}
+]

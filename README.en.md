@@ -1,0 +1,203 @@
+# Companion · 予其真实
+
+A self-hosted **state panel** and a light **state engine** for an AstrBot companion.
+She keeps a day of her own: what she is doing right now, how tired she is, what she
+feels, what she remembers — and you can watch it.
+
+Runs on your machine. No cloud service, no external database.
+
+---
+
+## What it is
+
+| Block | What you see |
+|---|---|
+| **Now** | Current activity, elapsed / remaining time, room, outfit, weather, energy, mood |
+| **Emotion** | Seven emotions with cause and half-life; a 24h curve |
+| **Today** | A timeline of small things she did today |
+| **Growth** | Milestones ("first time …"), with dates |
+
+Plus:
+
+- **Memory star map** — a 3D view of her memory entries, searchable by text or tag;
+- **Command drawer** — seven whitelisted commands (sleep / wake / eat / go out / water / praise / quiet);
+- **Heartbeat** — every 60s she advances her schedule and consumes queued commands;
+- **Owner DMs** (optional) — your messages update her activity, mood, today and memory.
+
+## Install
+
+### From a GitHub Release (recommended)
+
+1. Download the latest `astrbot_plugin_companion_v0.6.0.zip` from
+   [Releases](https://github.com/Prime-Y01/AstrBot_plugin_companion/releases).
+2. In the AstrBot WebUI, open the plugin page (plugin manager / market depending
+   on your version) → upload / install, and pick that zip.
+3. Enable the plugin; demo data is written on first start.
+4. Open the panel: `http://127.0.0.1:8766` — or send `/面板` to the bot (admin
+   only) to get the URL.
+5. Tune it in the plugin config. Defaults: demo data **on**, port **8766**,
+   heartbeat **60s**.
+
+### Manual
+
+1. Copy the whole `astrbot_plugin_companion/` folder into:
+
+   ```
+   AstrBot/data/plugins/astrbot_plugin_companion/
+   ```
+
+2. Restart AstrBot (or reload the plugin in the plugin manager).
+3. Configure it as above.
+
+Plugin data lives in `AstrBot/data/plugin_data/astrbot_plugin_companion/`.
+To reset: stop the bot, delete that data directory. Do **not** delete AstrBot's own `data/` or any memory database.
+
+## Two modes
+
+| Mode | `source_mode` | What it does |
+|---|---|---|
+| **plugin** (default) | `plugin` | Uses the built-in engine. Self-contained: seed, tick, chat bridge. |
+| **external** | `external` | Reads a state directory produced by your own bot; the panel only renders it. |
+
+Point `data_dir` / `runtime_dir` / `external_data_dir` anywhere, or use the
+environment variables `COMPANION_DATA_DIR` / `COMPANION_RUNTIME_DIR` /
+`COMPANION_EXTERNAL_DATA_DIR`. Relative paths resolve against the plugin data dir.
+No drive letters are baked into the package.
+
+## Simulation (v0.3)
+
+The panel has one **Simulate** page with two tabs:
+
+| Tab | What it does |
+|---|---|
+| **Self-check** | Verifies she still runs: a fixed scenario against the demo world, PASS/FAIL only |
+| **Lab** | Fast-forwards her: pick a preset, 1 / 3 / 7 days, optional seed, then read the report |
+
+Six presets ship with the package: `daily`, `away3d`, `reunion`, `quarrel`, `sick`,
+`preperiod`. Each of them starts from a small demo world — never from your data.
+
+What makes it safe:
+
+- **Fake clock** — `DSH_NOW` (Unix seconds or ISO) makes the state modules believe it
+  is another moment, so three days pass in a few seconds;
+- **Isolated run** — the world is copied into a temporary directory, stepped forward,
+  reported, then deleted. The report states `isolated` and `prod_data_unchanged`;
+- **One at a time** — a second run is refused (409) instead of racing the first.
+
+The same run from the command line:
+
+```bash
+python sandbox/run.py --days 3 --preset quarrel
+python sandbox/run.py --days 3 --json      # machine-readable report
+python sandbox/run.py --days 3 --keep      # keep the temporary world for inspection
+```
+
+## Today thread / proactive (built in, opt-in, sends nothing)
+
+Two optional adapters ship with the package. The plugin itself never calls them,
+so they are off by default: no state written, no message sent.
+
+- **Today thread** (`engine/thread.py`) — collects thoughts / chats / diary into one
+  line per day: the same text is kept once per 24h, at most 40 items, cleared when
+  the day changes. State lives in `today_thread.json` under your data directory
+  (omit `store` and it uses the package's own `data/`; inside a bot, pass
+  `Store(plugin_data)`).
+- **Proactive decision** (`engine/proactive.py`) — four injectable providers
+  (`loops_provider`, `reminders_provider`, `ambient_provider`, `thread_provider`),
+  a rolling 24h cap (`daily_cap`, default 1), same-reason 24h de-duplication and a
+  quiet window. It returns `{"reason_type", "reason", "text"}` or `None` and never
+  sends: delivering the message is up to the host.
+
+```python
+from engine.thread import TodayThread
+from engine.proactive import Proactive
+
+line = TodayThread(store).today_line()                       # "今天：..."
+hit = Proactive(store, loops_provider=my_loops).evaluate()   # dict or None
+if hit:
+    await send(hit["text"])                                  # the host sends
+```
+
+`store` is whatever state store your bot already has (`Store(data_dir)`).
+
+Disable: simply do not call it, pass `enabled=False`, or write
+`{"enabled": false}` to `proactive/config.json` in the data directory.
+
+## Persona templates (v0.5)
+
+Who the character is lives in six JSON files under `templates/persona/`, not in code:
+
+| File | Controls |
+|---|---|
+| `example.json` | name, third-person pronoun, gender (**empty = unspecified**), speaking style |
+| `emotion.json` | which feelings exist, how fast they fade, triggers, how to soothe |
+| `relation.json` | what counts as a promise, what a broken one costs, sulk rounds, making up |
+| `body.json` | energy curve, optional cycle module (**off by default**), sickness, refusal |
+| `proactive.json` | switch, daily cap, quiet hours, minimum score, same-topic window |
+| `hobbies.json` | long-running projects, steps, resuming after interruption |
+
+Copy the folder to `plugin_data/persona/` and edit that copy (it wins over the
+packaged defaults). Field reference: [docs/templates.md](docs/templates.md);
+wiring proactive sending: [docs/proactive.md](docs/proactive.md).
+
+## Pick your modules (v0.6)
+
+Everything is optional. Turn a module off and it stops running — no loading,
+no judgement, no panel card:
+
+| Key | When off |
+|---|---|
+| `emotion_enabled` | no feelings, no decay, no emotion card |
+| `body_enabled` | energy stops moving, no cycle, no sickness |
+| `relation_enabled` | no promises, no broken-promise handling, no sulk |
+| `hobbies_enabled` | long-running projects stop advancing |
+| `growth_enabled` | no "first time" milestones, no growth card |
+| `proactive_enabled` | the decider never runs |
+| `panel_enabled` | the panel is not started |
+| `memory_enabled` | no memory backend (the default anyway) |
+
+All on by default. Memory is an optional HTTP service
+(`memory_backend = "http"` + `memory_url`); if it is down recall simply returns
+empty. See [docs/memory.md](docs/memory.md).
+
+## Configuration
+
+The full table is in [README.md](README.md) (Chinese). The keys you are most likely to touch:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `enabled` | `true` | Panel + heartbeat |
+| `demo_mode` | `true` | Write demo data on first start; turn off for a blank slate |
+| `port` | `8766` | Listens on `127.0.0.1` only |
+| `persona_name` / `owner_name` | template / `你` | Names shown on the panel (`her_name` still accepted) |
+| `data_dir` | `""` | State directory; empty = plugin data dir |
+| `source_mode` | `plugin` | `plugin` or `external` |
+
+## Roadmap
+
+| Feature | Status |
+|---|---|
+| Today thread (thoughts / chats / diary in one line) | **open source** — `engine/thread.py` |
+| Proactive decision (four reason types + limits) | **open source** — `engine/proactive.py`; decides only, the host sends |
+| Sandbox: fake clock, isolated run, scripted owner, panel page | **v0.3** |
+| Emotion layers (short-term feeling / daily mood / long-term bond) | not yet — planned for a later release |
+| Automatic growth milestones | not yet — planned for a later release |
+| Desktop widget (Windows) | not open source |
+| Voice / TTS | bring your own TTS plugin |
+
+## Boundaries
+
+- No chat history, no memory database, no personal data ships with this package —
+  everything on screen comes from demo fixtures or from your own bot;
+- Nothing leaves your machine: the panel listens on `127.0.0.1` only;
+- MIT licensed.
+
+## Tests
+
+```bash
+python -m unittest discover -s tests -v   # 40/40
+```
+
+## License
+
+MIT. See [LICENSE](LICENSE).

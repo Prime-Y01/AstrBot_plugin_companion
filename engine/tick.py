@@ -2,9 +2,10 @@
 """Time-based state transitions for the portable engine."""
 from __future__ import annotations
 
-import time
+from . import clock as time
 from datetime import datetime
 
+from . import body, emotion, hobbies, relation
 from .store import Store
 
 
@@ -47,8 +48,15 @@ def _room_for(activity_id):
     return {"place": {"id": "home", "name": "家", "kind": "home", "district": ""}, "room": {"id": "living", "name": "客厅", "together": False}}
 
 
-def tick(store: Store, now=None):
+def tick(store: Store, now=None, templates=None, modules=None):
+    """Advance the world one step; also fade emotions per template."""
     now = time.time() if now is None else float(now)
+    mods = modules if isinstance(modules, dict) else {}
+    if mods.get("emotion", True):
+        try:
+            emotion.decay(store, now, templates)
+        except Exception:  # noqa: BLE001 - emotions must never stop the world
+            pass
     state = store.read("rhythm/state.json", {}) or {}
     activity = state.get("activity") if isinstance(state.get("activity"), dict) else {}
     expected = activity.get("expected_end")
@@ -94,6 +102,22 @@ def tick(store: Store, now=None):
         if abs(decayed - value) > 0.0005:
             store.write("mood.json", {"value": round(decayed, 4), "baseline": 0.62, "ts": int(now)})
             changed = True
+
+    try:
+        state_now = store.read("rhythm/state.json", {}) or {}
+        current_id = str((state_now.get("activity") or {}).get("id") or "")
+        if mods.get("body", True):
+            body.advance(store, now, templates, activity_id=current_id)
+        last_tick = float(state_now.get("_tick_at") or now)
+        minutes = max(0.0, (now - last_tick) / 60.0)
+        state_now["_tick_at"] = int(now)
+        store.write("rhythm/state.json", state_now)
+        if mods.get("hobbies", True):
+            hobbies.advance(store, current_id, minutes, now, templates)
+        if mods.get("relation", True):
+            relation.check_broken(store, now, templates)
+    except Exception:  # noqa: BLE001 - these layers must never stop the world
+        pass
 
     today = datetime.fromtimestamp(now).strftime("%Y-%m-%d")
     life = store.read("her_life.json", {}) or {}

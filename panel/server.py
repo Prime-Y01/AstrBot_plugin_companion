@@ -33,19 +33,26 @@ CACHE = DATA / "panel_cache"
 LOGS = DATA / "panel_logs"
 
 HOST = "127.0.0.1"
-PORT = 8765
+PORT = 8766
 SCHEMA = 1
 
 PROFILE = {
-    "her_name": "她",
+    "her_name": "TA",
     "owner_name": "你",
     "title": "予其真实",
     "subtitle": "COMPANION · STATE",
+    "pronoun": "TA",
 }
+
+
+def _pronoun():
+    """第三人称代词，来自模板；缺省 TA。"""
+    return str(PROFILE.get("pronoun") or "TA").strip() or "TA"
 FEATURES = {
     "memory": True,
     "memory_edit": False,
     "sim": True,
+    "sandbox": True,
     "commands": True,
 }
 
@@ -63,13 +70,48 @@ HALF_LIFE = {
 }
 FLOOR = 0.02
 EVENT_LABELS = {
-    "praised": "他夸她",
-    "apology": "他道歉",
-    "coaxed": "他哄她",
-    "teased": "他逗她",
+    "praised": "被夸",
+    "apology": "对方道歉",
+    "coaxed": "被哄",
+    "teased": "被逗",
     "banter": "斗嘴",
-    "care": "他照顾她",
+    "care": "被照顾",
 }
+EMOTION_PALETTE = (
+    "#b8860b", "#c25a7a", "#6b4fd8", "#d9543a", "#2f6feb",
+    "#6b7c88", "#7a5cd6", "#3aa17e", "#a15cd6", "#d68b3a",
+)
+
+
+def _emotion_color(name):
+    """Color for an emotion, including ones the template invented.
+
+    Args:
+        name: Emotion display name.
+
+    Returns:
+        CSS hex color.
+    """
+    if name in EMOTION_COLORS:
+        return EMOTION_COLORS[name]
+    return EMOTION_PALETTE[sum(ord(ch) for ch in str(name)) % len(EMOTION_PALETTE)]
+
+
+def _emotion_names(raw):
+    """Emotion names to render: whatever the state has, else the classic set.
+
+    Args:
+        raw: The ``e`` mapping from ``emotion/emotion.json``.
+
+    Returns:
+        Ordered list of names (capped at 12).
+    """
+    names = [str(key) for key in (raw or {}) if isinstance(key, str) and str(key).strip()]
+    if not names:
+        names = list(EMOTIONS)
+    return names[:12]
+
+
 EMOTION_COLORS = {
     "开心": "#b8860b",
     "羞": "#c25a7a",
@@ -165,12 +207,12 @@ def _load_profile(path=None):
     if not isinstance(cfg, dict):
         return
     if isinstance(cfg.get("profile"), dict):
-        for key in ("her_name", "owner_name", "title", "subtitle"):
+        for key in ("her_name", "owner_name", "title", "subtitle", "pronoun"):
             value = cfg["profile"].get(key)
             if isinstance(value, str) and value.strip():
                 PROFILE[key] = value.strip()[:40]
     if isinstance(cfg.get("features"), dict):
-        for key in ("memory", "memory_edit", "sim", "commands"):
+        for key in ("memory", "memory_edit", "sim", "sandbox", "commands"):
             if key in cfg["features"]:
                 FEATURES[key] = bool(cfg["features"][key])
 
@@ -288,7 +330,7 @@ def activity_meta(activity_id):
 
 
 def strip_room(name):
-    """「卧室（她的）」->「卧室」；显示用，不改数据。"""
+    """「卧室（TA 的）」->「卧室」；显示用，不改数据。"""
     name = text(name) or "房间"
     return re.sub(r"[（(].*?[)）]", "", name).strip() or name
 
@@ -506,7 +548,7 @@ def build_day(rhythm, activity, now):
 
 
 def build_life(now):
-    """她今天做过的小事（data/her_life.json，只读；只当天有效）。"""
+    """今天做过的小事（data/her_life.json，只读；只当天有效）。"""
     raw = read_json("her_life.json", {}) or {}
     today = datetime.fromtimestamp(now).strftime("%Y-%m-%d")
     if text(raw.get("date")) != today:
@@ -521,6 +563,103 @@ def build_life(now):
         "events": events[:3],
         "discovery": text(raw.get("discovery"))[:80],
     }
+
+
+# ---- 今天（engine/thread.py；只读，读不到就是空） --------------------------
+class _ThreadStore(object):
+    """engine.thread 的只读视图：只认今天那份，写一律不落盘。
+
+    面板是只读的（见文件开头），不能因为看一眼就把 today_thread.json
+    建出来、或把别的日子的那份清掉；跨天的那份按 thread.py 自己的口径
+    当作空的（它本来也会在跨天时清空）。
+    """
+
+    def __init__(self, data_dir, day):
+        self.data = Path(data_dir)
+        self.day = day
+
+    def path(self, rel):
+        return self.data / rel
+
+    def read(self, rel, default=None):
+        try:
+            with self.path(rel).open("r", encoding="utf-8-sig") as fh:
+                data = json.load(fh)
+        except FileNotFoundError:
+            return default
+        except Exception as exc:  # noqa: BLE001 - 坏文件当没有
+            log("read today thread failed: %s" % exc)
+            return default
+        if not isinstance(data, dict):
+            return default
+        if str(data.get("day") or "") != self.day:
+            return {"day": self.day, "items": []}
+        return data
+
+    def write(self, rel, data):
+        """面板只读：thread 的保存 / 跨天清空都不落盘。"""
+        return None
+
+
+def _today_thread(now):
+    """构造 engine.thread.TodayThread；模块不在就返回 None。"""
+    module = None
+    if __package__:
+        try:
+            from ..engine import thread as module  # noqa: F401 - 包内导入
+        except Exception as exc:  # noqa: BLE001
+            log("engine.thread 包内导入失败：%s" % exc)
+    if module is None:
+        root = str(ROOT)
+        if root not in sys.path:
+            sys.path.insert(0, root)
+        try:
+            from engine import thread as module  # noqa: F401 - 脚本方式
+        except Exception as exc:  # noqa: BLE001
+            log("engine.thread 导入失败：%s" % exc)
+            return None
+    day = datetime.fromtimestamp(now).strftime("%Y-%m-%d")
+    return module.TodayThread(_ThreadStore(DATA, day))
+
+
+def _thread_time(stamp):
+    """epoch -> HH:MM；坏时间给空串。"""
+    try:
+        return datetime.fromtimestamp(float(stamp)).strftime("%H:%M")
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def build_today(now):
+    """今天那一句 + 最近 5 条（engine/thread.py）。
+
+    返回 {"line": str, "items": [{"at","time","kind","text","src"}]}；
+    模块不在、文件坏了都只给空，不抛异常。
+    """
+    empty = {"line": "", "items": []}
+    try:
+        thread = _today_thread(now)
+        if thread is None:
+            return empty
+        line = thread.today_line(now)
+        rows = thread.recent(5, now)
+    except Exception as exc:  # noqa: BLE001 - 新模块不许把面板带挂
+        log("build_today failed: %s" % exc)
+        return empty
+
+    items = []
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict):
+            continue
+        stamp = num(row.get("at")) or 0
+        items.append({
+            "at": stamp,
+            "time": _thread_time(stamp) if stamp else "",
+            "kind": text(row.get("kind")),
+            "text": text(row.get("text"))[:80],
+            "src": text(row.get("src")),
+        })
+    return {"line": text(line).strip(), "items": items}
 
 
 def build_narrative(activity, room, outfit, mood, weather, now):
@@ -544,11 +683,11 @@ def build_narrative(activity, room, outfit, mood, weather, now):
     room_short = room.get("short") or "房间"
     if activity.get("id") in ("out", "errand"):
         place = room.get("place_name") or "外面"
-        core = "她%s，%s" % (verb, place)
+        core = "%s%s，%s" % (_pronoun(), verb, place)
     elif activity.get("id") in TOGETHER_IDS and activity.get("with_owner"):
-        core = "她和你在一起"
+        core = "%s和你在一起" % _pronoun()
     else:
-        core = "她在%s里%s" % (room_short, verb)
+        core = "%s在%s里%s" % (_pronoun(), room_short, verb)
     if lead:
         core = "%s，%s" % (lead, core)
     parts = [core + "。"]
@@ -655,7 +794,7 @@ def read_shadow(now):
                     continue
                 emotions = item.get("e") if isinstance(item.get("e"), dict) else {}
                 values = {}
-                for name in EMOTIONS:
+                for name in _emotion_names(emotions):
                     value = clamp01(emotions.get(name))
                     if value:
                         values[name] = round(value, 3)
@@ -694,9 +833,10 @@ def build_emotions(now):
 
     current = {}
     raw = state.get("e") if isinstance(state.get("e"), dict) else {}
-    for name in EMOTIONS:
+    names = _emotion_names(raw)
+    for name in names:
         item = raw.get(name) if isinstance(raw.get(name), dict) else {}
-        half = HALF_LIFE[name]
+        half = HALF_LIFE.get(name, 10 * 60)
         value = _decay(item.get("i"), item.get("t"), half, now)
         current[name] = {
             "value": round(value, 3),
@@ -707,7 +847,7 @@ def build_emotions(now):
         }
 
     events, first_ts = read_shadow(now)
-    peak = {name: 0.0 for name in EMOTIONS}
+    peak = {name: 0.0 for name in names}
     for event in events:
         for name, value in event["e"].items():
             if name in peak and value > peak[name]:
@@ -718,19 +858,19 @@ def build_emotions(now):
             top = event
 
     # 当前最浓（取 current 最大值）
-    strongest = max(EMOTIONS, key=lambda key: current[key]["value"])
+    strongest = max(names, key=lambda key: current[key]["value"])
     return {
         "mode": mode,
         "mode_label": {"off": "已关闭", "shadow": "影子模式 · 只记不注入", "live": "已接入"}[mode],
         "emotions": [
             {
                 "name": name,
-                "color": EMOTION_COLORS[name],
-                "half_life": HALF_LIFE[name],
+                "color": _emotion_color(name),
+                "half_life": HALF_LIFE.get(name, 10 * 60),
                 "current": current[name],
                 "peak": round(peak[name], 3),
             }
-            for name in EMOTIONS
+            for name in names
         ],
         "strongest": strongest if current[strongest]["value"] > 0 else "",
         "events": events,
@@ -1482,6 +1622,257 @@ def stop_sim():
     return True, ""
 
 
+# ---- 沙箱页（插件自带便携沙箱；只写临时目录） ---------------------------
+SANDBOX_SCRIPT = ROOT / "sandbox" / "run.py"
+SANDBOX_PRESETS = ROOT / "sandbox" / "presets"
+SANDBOX_DAYS = (1, 3, 7)
+SANDBOX_TIMEOUT = 300
+SANDBOX_ID_RE = re.compile(r"^sb-\d+-[a-f0-9]{6}$")
+
+_SANDBOX_LOCK = threading.Lock()
+_SANDBOX = {
+    "id": "",
+    "status": "idle",
+    "started": 0.0,
+    "ended": 0.0,
+    "days": 0,
+    "preset": "",
+    "seed": None,
+    "report": None,
+    "error": "",
+}
+_SANDBOX_RUNS = {}
+
+
+def sandbox_presets():
+    """Read preset names and descriptions; only metadata, never executes."""
+    rows = []
+    try:
+        paths = sorted(SANDBOX_PRESETS.glob("*.json"))
+    except OSError:
+        paths = []
+    for path in paths:
+        try:
+            with path.open("r", encoding="utf-8-sig") as fh:
+                cfg = json.load(fh)
+        except Exception:  # noqa: BLE001
+            cfg = {}
+        rows.append({
+            "name": path.stem,
+            "description": str(cfg.get("description") or "")[:80],
+            "file": path.name,
+        })
+    return rows
+
+
+def _sandbox_preset(name):
+    name = str(name or "").strip()
+    if not name or "/" in name or "\\" in name or name.endswith(".json"):
+        return None
+    path = SANDBOX_PRESETS / (name + ".json")
+    try:
+        return path if path.is_file() else None
+    except OSError:
+        return None
+
+
+def _sandbox_elapsed(state):
+    if not state.get("started"):
+        return 0.0
+    end = state.get("ended") or time.time()
+    return round(max(0.0, end - state["started"]), 2)
+
+
+def start_sandbox(body=None):
+    """Validate one run and start it in the isolated portable sandbox."""
+    body = body if isinstance(body, dict) else {}
+    preset = str(body.get("preset") or "daily").strip()
+    if _sandbox_preset(preset) is None:
+        return None, "预设不存在：%s" % preset
+    try:
+        days = int(body.get("days", 3))
+    except (TypeError, ValueError):
+        return None, "天数只能是 1/3/7"
+    if days not in SANDBOX_DAYS:
+        return None, "天数只能是 1/3/7"
+    seed_raw = body.get("seed")
+    seed = None
+    if seed_raw not in (None, ""):
+        try:
+            seed = int(seed_raw)
+        except (TypeError, ValueError):
+            return None, "seed 必须是整数"
+        if seed < 0 or seed > 2147483647:
+            return None, "seed 要在 0..2147483647 之间"
+    with _SANDBOX_LOCK:
+        if _SANDBOX["status"] == "running":
+            return None, "沙箱已在跑"
+        if not SANDBOX_SCRIPT.exists():
+            return None, "sandbox/run.py 不存在"
+        run_id = "sb-%d-%s" % (int(time.time()), uuid.uuid4().hex[:6])
+        try:
+            log_dir = CACHE / "sandbox"
+            log_dir.mkdir(parents=True, exist_ok=True)
+            log_path = log_dir / (run_id + ".log")
+            log_file = log_path.open("w", encoding="utf-8")
+        except Exception as exc:  # noqa: BLE001
+            return None, "准备沙箱失败：%s" % exc
+        argv = [
+            sys.executable,
+            str(SANDBOX_SCRIPT),
+            "--preset",
+            preset,
+            "--days",
+            str(days),
+            "--json",
+        ]
+        if seed is not None:
+            argv.extend(["--seed", str(seed)])
+        env = os.environ.copy()
+        env["PYTHONIOENCODING"] = "utf-8"
+        env["PYTHONUNBUFFERED"] = "1"
+        try:
+            proc = subprocess.Popen(
+                argv,
+                cwd=str(ROOT),
+                stdin=subprocess.DEVNULL,
+                stdout=log_file,
+                stderr=subprocess.STDOUT,
+                env=env,
+            )
+        except Exception as exc:  # noqa: BLE001
+            try:
+                log_file.close()
+            except Exception:  # noqa: BLE001
+                pass
+            return None, "启动沙箱失败：%s" % exc
+        started = time.time()
+        _SANDBOX.update({
+            "id": run_id,
+            "status": "running",
+            "started": started,
+            "ended": 0.0,
+            "days": days,
+            "preset": preset,
+            "seed": seed,
+            "report": None,
+            "error": "",
+        })
+        _SANDBOX_RUNS[run_id] = {
+            "id": run_id,
+            "status": "running",
+            "started": started,
+            "ended": 0.0,
+            "days": days,
+            "preset": preset,
+            "seed": seed,
+            "report": None,
+            "error": "",
+        }
+        thread = threading.Thread(
+            target=_sandbox_wait,
+            args=(proc, log_file, log_path, run_id),
+            daemon=True,
+        )
+        thread.start()
+        log("sandbox %s started (%s / %s days / seed=%s)" % (run_id, preset, days, seed))
+        return run_id, ""
+
+
+def _sandbox_wait(proc, log_file, log_path, run_id):
+    returncode = None
+    try:
+        returncode = proc.wait(timeout=SANDBOX_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        try:
+            proc.kill()
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            returncode = proc.wait(timeout=5)
+        except Exception:  # noqa: BLE001
+            returncode = -9
+    finally:
+        try:
+            log_file.close()
+        except Exception:  # noqa: BLE001
+            pass
+
+    report = None
+    error = ""
+    try:
+        text = log_path.read_text(encoding="utf-8", errors="replace")
+        start = text.find("{")
+        end = text.rfind("}")
+        if start >= 0 and end > start:
+            payload = json.loads(text[start:end + 1])
+            if isinstance(payload, dict):
+                report = payload
+        else:
+            error = "沙箱没有产出 JSON 报告"
+    except Exception as exc:  # noqa: BLE001
+        error = "解析报告失败：%s" % exc
+    if report is None and not error:
+        error = "沙箱没有产出报告"
+    if returncode not in (0, None) and not error:
+        error = "沙箱退出码 %s" % returncode
+    if report and report.get("errors") and not error:
+        error = "沙箱内部错误 %d 条" % len(report["errors"])
+    ended = time.time()
+    payload = {
+        "id": run_id,
+        "status": "done" if report is not None else "error",
+        "started": _SANDBOX_RUNS.get(run_id, {}).get("started", 0.0),
+        "ended": ended,
+        "days": _SANDBOX_RUNS.get(run_id, {}).get("days", 0),
+        "preset": _SANDBOX_RUNS.get(run_id, {}).get("preset", ""),
+        "seed": _SANDBOX_RUNS.get(run_id, {}).get("seed"),
+        "report": report,
+        "error": error,
+    }
+    with _SANDBOX_LOCK:
+        _SANDBOX_RUNS[run_id] = payload
+        if _SANDBOX["id"] == run_id:
+            _SANDBOX.update(payload)
+    log("sandbox %s finished: status=%s report=%s error=%s" % (
+        run_id, payload["status"], bool(report), error
+    ))
+
+
+def sandbox_report(run_id):
+    run_id = str(run_id or "")
+    if not SANDBOX_ID_RE.match(run_id):
+        return None
+    with _SANDBOX_LOCK:
+        state = _SANDBOX_RUNS.get(run_id)
+        if state is None and _SANDBOX["id"] == run_id:
+            state = dict(_SANDBOX)
+    if state is None:
+        return None
+    out = dict(state)
+    out["ok"] = True
+    out["elapsed"] = _sandbox_elapsed(state)
+    return out
+
+
+def sandbox_status():
+    with _SANDBOX_LOCK:
+        state = dict(_SANDBOX)
+    return {
+        "ok": True,
+        "id": state.get("id", ""),
+        "status": state.get("status", "idle"),
+        "days": state.get("days", 0),
+        "preset": state.get("preset", ""),
+        "seed": state.get("seed"),
+        "report": state.get("report"),
+        "error": state.get("error", ""),
+        "elapsed": _sandbox_elapsed(state),
+        "presets": sandbox_presets(),
+        "days_allowed": list(SANDBOX_DAYS),
+    }
+
+
 # ---- 命令面板（只写 data/ui_commands；执行端 scripts/ui_commands.py） ----
 UI_ALLOWED = ("sleep", "wake", "eat", "water", "out", "praise", "quiet")
 UI_META = [
@@ -1490,7 +1881,7 @@ UI_META = [
     ("eat", "去吃饭", "切到吃饭 · 40 分钟", "作息"),
     ("out", "出门走走", "出门 · 90 分钟", "作息"),
     ("water", "喝点水", "记一笔照顾", "照顾"),
-    ("praise", "夸她一句", "心情 +0.05", "照顾"),
+    ("praise", "夸一句", "心情 +0.05", "照顾"),
     ("quiet", "安静一会儿", "15 分钟不主动", "照顾"),
 ]
 UI_TTL = 600
@@ -1646,6 +2037,7 @@ def build_all(now=None):
         "epoch": now,
         "refresh_seconds": 60,
         "state": build_state(now),
+        "today": build_today(now),
         "emotions": build_emotions(now),
         "growth": build_growth(now),
         "profile": dict(PROFILE),
@@ -1662,6 +2054,7 @@ def build_all(now=None):
                 "data/wardrobe.json",
                 "data/mood.json",
                 "data/reality.json",
+                "data/today_thread.json",
                 "data/emotion/shadow.jsonl",
                 "data/growth/growth.db（只读副本）",
             ],
@@ -1728,6 +2121,24 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("/api/sim/") and not FEATURES.get("sim"):
                 self._serve_json({"ok": False, "error": "sim disabled"}, status=403)
                 return
+            if path.startswith("/api/sandbox/") and not FEATURES.get("sandbox"):
+                self._serve_json({"ok": False, "error": "sandbox disabled"}, status=403)
+                return
+            if path == "/api/sandbox/presets":
+                self._serve_json({"ok": True, "presets": sandbox_presets(),
+                                  "days": list(SANDBOX_DAYS)})
+                return
+            if path == "/api/sandbox/status":
+                self._serve_json(sandbox_status())
+                return
+            if path.startswith("/api/sandbox/report/"):
+                run_id = path.rsplit("/", 1)[-1]
+                result = sandbox_report(run_id)
+                if result is None:
+                    self._serve_json({"ok": False, "error": "not found"}, status=404)
+                    return
+                self._serve_json(result)
+                return
             if path == "/api/sim/status":
                 self._serve_json(sim_status())
                 return
@@ -1751,6 +2162,8 @@ class Handler(BaseHTTPRequestHandler):
                     "memory_commands": (DATA / "memory_commands").exists(),
                     "sim_script": SIM_SCRIPT.exists(),
                     "sim_python": _sim_python(),
+                    "sandbox_script": SANDBOX_SCRIPT.exists(),
+                    "sandbox_presets": len(sandbox_presets()),
                     "ui_commands": (DATA / "ui_commands").exists(),
                     "livingmemory_touched": False,
                 })
@@ -1784,11 +2197,38 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("/api/sim/") and not FEATURES.get("sim"):
                 self._serve_json({"ok": False, "error": "sim disabled"}, status=403)
                 return
+            if path.startswith("/api/sandbox/") and not FEATURES.get("sandbox"):
+                self._serve_json({"ok": False, "error": "sandbox disabled"}, status=403)
+                return
             if path == "/api/cmd" and not FEATURES.get("commands"):
                 self._serve_json({"ok": False, "error": "commands disabled"}, status=403)
                 return
             if path == "/api/memory/command" and not FEATURES.get("memory_edit"):
                 self._serve_json({"ok": False, "error": "memory edit disabled"}, status=403)
+                return
+
+            if path == "/api/sandbox/run":
+                try:
+                    length = int(self.headers.get("Content-Length") or 0)
+                except ValueError:
+                    length = 0
+                body = {}
+                if length > 0:
+                    if length > 8192:
+                        self._serve_json({"ok": False, "error": "body too large"}, status=400)
+                        return
+                    raw = self.rfile.read(length)
+                    try:
+                        body = json.loads(raw.decode("utf-8"))
+                    except Exception:  # noqa: BLE001
+                        self._serve_json({"ok": False, "error": "bad json"}, status=400)
+                        return
+                run_id, error = start_sandbox(body)
+                if error:
+                    status = 409 if error == "沙箱已在跑" else 400
+                    self._serve_json({"ok": False, "error": error}, status=status)
+                    return
+                self._serve_json({"ok": True, "id": run_id})
                 return
 
             if path == "/api/sim/run":
@@ -1948,6 +2388,7 @@ def main(argv=None):
         summary = {
             "ok": True,
             "her_name": payload.get("profile", {}).get("her_name"),
+            "pronoun": payload.get("profile", {}).get("pronoun"),
             "activity": payload["state"]["activity"]["label"],
             "room": payload["state"]["room"]["name"],
             "emotions": {item["name"]: item["current"]["percent"] for item in payload["emotions"]["emotions"]},

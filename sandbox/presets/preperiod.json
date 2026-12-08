@@ -1,0 +1,24 @@
+{
+  "name": "preperiod",
+  "description": "经期前：直接设到经期前 2 天，测阈门与情绪波动",
+  "profile": {
+    "start": "2026-11-10T20:00",
+    "seed": 20261113,
+    "state": {
+      "activity": "lie",
+      "energy": 0.35,
+      "cycle_day": 27,
+      "desire": 0.55,
+      "mood": 0.42,
+      "with_owner": false,
+      "location": "home"
+    }
+  },
+  "timeline": [
+    {"at": "+0m", "set": {"cycle_day": 28, "energy": 0.3}},
+    {"at": "+12h", "say": "早", "expect": "打招呼"},
+    {"at": "+13h", "say": "今天别理我", "expect": "情绪变差"},
+    {"at": "+23h", "say": "我回来了", "expect": "情绪变好"}
+  ],
+  "observe": ["activity", "cycle_day", "desire", "emotion", "mood"]
+}

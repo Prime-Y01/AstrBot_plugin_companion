@@ -1,0 +1,32 @@
+{
+  "_note": "情绪：有哪几种、多久消、什么话会触发。数值是强度增量，0~1。",
+  "half_life_min": 12,
+  "decay_to_baseline": true,
+  "emotions": [
+    { "id": "joy",    "name": "开心", "baseline": 0.0, "half_life_min": 20 },
+    { "id": "shy",    "name": "羞",   "baseline": 0.0, "half_life_min": 6  },
+    { "id": "proud",  "name": "得意", "baseline": 0.0, "half_life_min": 15 },
+    { "id": "annoy",  "name": "恼",   "baseline": 0.0, "half_life_min": 3.5 },
+    { "id": "wronged","name": "委屈", "baseline": 0.0, "half_life_min": 25 },
+    { "id": "down",   "name": "失落", "baseline": 0.0, "half_life_min": 40 },
+    { "id": "afraid", "name": "怕",   "baseline": 0.0, "half_life_min": 5  }
+  ],
+  "triggers": [
+    { "id": "praise",  "match": ["好看", "厉害", "可爱", "很棒"], "effects": { "joy": 0.25, "shy": 0.2 } },
+    { "id": "tease",   "match": ["笨蛋", "傻", "逗你"],           "effects": { "annoy": 0.2, "shy": 0.1 } },
+    { "id": "ignore",  "match": [], "auto": { "hours_since": 3 }, "effects": { "wronged": 0.15, "down": 0.1 } },
+    { "id": "late",    "match": ["晚点回", "等我"],               "effects": { "down": 0.08 } },
+    { "id": "care",    "match": ["吃药", "早点睡", "多穿点"],     "effects": { "joy": 0.15 } },
+    { "id": "promise", "match": ["明天带你去", "周末一起去"],     "effects": { "joy": 0.2 } }
+  ],
+  "soothe": {
+    "_note": "哄：命中就把负向情绪往下压。",
+    "match": ["对不起", "是我不好", "抱抱", "别生气"],
+    "effects": { "annoy": -0.4, "wronged": -0.35, "down": -0.2 }
+  },
+  "cooldown": {
+    "_note": "同一种刺激 30 分钟内递减，防刷。",
+    "same_trigger_min": 30,
+    "factor": 0.6
+  }
+}

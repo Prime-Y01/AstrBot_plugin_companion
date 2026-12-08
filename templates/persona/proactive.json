@@ -1,0 +1,14 @@
+{
+  "_note": "主动消息：引擎只判断「该不该发、说什么」，不负责发送。默认关闭。",
+  "enabled": false,
+  "daily_cap": 1,
+  "quiet_hours": ["23:30", "08:00"],
+  "min_score": 0.55,
+  "same_topic_hours": 24,
+  "_how_it_works": [
+    "候选由宿主自己给（四类：没说完的事 / 答应过的事 / 现在值得看的事 / 今天做完的事）",
+    "引擎按 min_score 过滤、按 same_topic_hours 去重、按 daily_cap 限频、按 quiet_hours 禁声",
+    "命中后只记 pending，不占额度；宿主真发出去后必须调 mark_sent() 才扣当天额度",
+    "睡着、在旁边、正在生气这些「该不该打扰」，由宿主的候选逻辑自己判断，引擎不管"
+  ]
+}

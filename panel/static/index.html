@@ -14,7 +14,7 @@
   <div class="brand">
     <div class="brand-mark"><span></span></div>
     <div class="brand-text">
-      <h1 id="her-name">她</h1>
+      <h1 id="her-name">TA</h1>
       <div class="brand-sub"><span id="brand-title">予其真实</span> <i id="brand-sub">COMPANION · STATE</i></div>
     </div>
   </div>
@@ -22,13 +22,13 @@
     <button class="nav-btn" id="open-command" title="命令：只写 data/ui_commands/，心跳每分钟消费">
       <span class="nav-cmd"></span>命令
     </button>
-    <button class="nav-btn" id="open-sim" title="隔离模拟：临时目录里跑，不碰生产">
+    <button class="nav-btn" id="open-sim" title="模拟：自检 / 实验">
       <span class="nav-play"></span>模拟
     </button>
     <button class="nav-btn" id="open-memory" title="打开记忆（只读导出；管理只写队列）">
       <span class="nav-ico"></span>记忆 <b id="mem-count">—</b>
     </button>
-    <button class="switch" id="maskel-toggle" aria-pressed="true" title="上镜模式：遮住欲望、今天她与记忆原文；本机可切换完整模式">
+    <button class="switch" id="maskel-toggle" aria-pressed="true" title="上镜模式：遮住私密字段与记忆原文；本机可切换完整模式">
       <span class="switch-track"><span class="switch-knob"></span></span>
       <span class="switch-text" id="maskel-label">上镜模式</span>
     </button>
@@ -57,7 +57,7 @@
           <span class="activity" id="activity">在做什么</span>
         </div>
         <div class="activity-sub" id="activity-sub">—</div>
-        <p class="narrative" id="narrative">正在读她的状态…</p>
+        <p class="narrative" id="narrative">正在读状态…</p>
       </div>
     </div>
 
@@ -93,16 +93,32 @@
         <div class="bar"><i id="mood-bar"></i></div>
         <div class="meter-sub" id="mood-sub">&nbsp;</div>
       </div>
-      <div class="meter desire" id="meter-desire">
-        <div class="meter-top"><span id="desire-label">欲望</span><b id="desire-val">—</b></div>
-        <div class="bar"><i id="desire-bar"></i></div>
-      </div>
       <div class="meter stat">
         <div class="meter-top"><span>成长</span><b id="growth-val">—</b></div>
         <div class="stat-line"><div class="stat-dots" id="growth-dots"></div><span class="stat-note" id="growth-note"></span></div>
       </div>
     </div>
   </section>
+
+  <div class="subcol">
+    <section class="card today-line" id="card-today-line" hidden>
+      <div class="card-head">
+        <div class="card-title"><span class="zh">今天线</span><span class="en">TODAY · LINE</span></div>
+        <button class="today-line-toggle" id="today-line-toggle" type="button" aria-expanded="false" hidden>展开</button>
+      </div>
+      <p class="today-line-text" id="today-line-text">—</p>
+      <div class="today-line-items" id="today-line-items" hidden></div>
+    </section>
+
+    <section class="card life-card" id="life-card">
+      <div class="card-head">
+        <div class="card-title"><span class="idx">03</span><span class="zh">今天</span><span class="en">TODAY</span></div>
+        <div class="life-date" id="life-date">—</div>
+      </div>
+      <div class="life-list" id="life-list"></div>
+      <div class="life-foot">只读今天做过的小事 · <span id="life-foot-note">上镜模式已遮</span></div>
+    </section>
+  </div>
 
   <section class="card emotions" id="card-emotions">
     <div class="card-head">
@@ -115,7 +131,7 @@
 
     <div class="chart-wrap" id="chart-wrap">
       <canvas id="emotion-chart"></canvas>
-      <div class="chart-empty" id="chart-empty">过去 24 小时，她没什么情绪起伏。</div>
+      <div class="chart-empty" id="chart-empty">过去 24 小时，没什么情绪起伏。</div>
       <div class="tooltip" id="tooltip"></div>
     </div>
 
@@ -129,15 +145,6 @@
     </div>
     <div class="timeline" id="timeline"></div>
     <div class="growth-foot" id="growth-foot">只记第一次：去过的地方、看完的番、学会的事、说出的「不」。</div>
-  </section>
-
-  <section class="card life-card" id="life-card">
-    <div class="card-head">
-      <div class="card-title"><span class="idx">03</span><span class="zh">今天她</span><span class="en">TODAY</span></div>
-      <div class="life-date" id="life-date">—</div>
-    </div>
-    <div class="life-list" id="life-list"></div>
-    <div class="life-foot">只读她今天做过的小事 · <span id="life-foot-note">上镜模式已遮</span></div>
   </section>
 </main>
 
@@ -250,20 +257,25 @@
   <header class="sim-top">
     <div class="sim-top-left">
       <button class="mem-back" id="close-sim">← 返回</button>
-      <div class="mem-title"><span>模拟</span><i>ISOLATED SIM · <b id="sim-title">待机</b></i></div>
+      <div class="mem-title"><span>模拟</span><i>SIM · SELF-CHECK <b id="sim-title">待机</b></i></div>
     </div>
     <div class="sim-top-right">
       <span class="sim-pill" id="sim-pill">待机</span>
-      <button class="sim-run" id="sim-run">▶ 开始模拟</button>
+      <button class="sim-run" id="sim-run">▶ 开始自检</button>
       <button class="sim-stop" id="sim-stop" disabled>停止</button>
     </div>
   </header>
 
+  <nav class="sim-tabs" aria-label="模拟">
+    <button class="sim-tab" type="button" data-sim-tab="self"><b>自检</b><small>验证没崩，跑完只看 PASS/FAIL</small></button>
+    <button class="sim-tab" type="button" data-sim-tab="lab"><b>实验</b><small>随便折腾：快进、改条件、喂话，坏不了真的</small></button>
+  </nav>
+
   <div class="sim-body">
     <aside class="sim-side">
-      <div class="sim-kicker">ISOLATED SIMULATION</div>
-      <h2>隔离模拟</h2>
-      <p>在临时目录里跑她的状态逻辑：不读不写生产 <b>data/</b>，跑完自动比对 9 个真实状态文件的 SHA256。</p>
+      <div class="sim-kicker">SELF-CHECK</div>
+      <h2>自检</h2>
+      <p>验证没崩：固定场景，跑完只看 <b>PASS / FAIL</b>。</p>
 
       <div class="sim-form">
         <div class="sim-field wide">
@@ -314,7 +326,6 @@
           <div class="sim-field"><label>场景名</label><input id="sim-custom-scene" value="中庭"></div>
           <div class="sim-field"><label>seed</label><input id="sim-custom-seed" type="number" min="0" step="1" value="42"></div>
         </div>
-        <div class="sim-adult" id="sim-adult">成人场景 · 不上镜</div>
         <div class="sim-param-note" id="sim-param-note">未用到的参数会被脚本忽略；前端只传 JSON，服务端白名单校验。</div>
       </div>
       <div class="sim-current" id="sim-current">待机 · 选一个场景</div>
@@ -343,16 +354,84 @@
   </div>
 </div>
 
+<div class="sim sandbox" id="sandbox" aria-hidden="true">
+  <header class="sim-top">
+    <div class="sim-top-left">
+      <button class="mem-back" id="close-sandbox">← 返回</button>
+      <div class="mem-title"><span>模拟</span><i>SIM · EXPERIMENT</i></div>
+    </div>
+    <div class="sim-top-right">
+      <span class="sim-pill" id="sandbox-pill">待机</span>
+      <button class="sim-run" id="sandbox-run">▶ 跑实验</button>
+    </div>
+  </header>
+
+  <nav class="sim-tabs" aria-label="模拟">
+    <button class="sim-tab" type="button" data-sim-tab="self"><b>自检</b><small>验证没崩，跑完只看 PASS/FAIL</small></button>
+    <button class="sim-tab" type="button" data-sim-tab="lab"><b>实验</b><small>随便折腾：快进、改条件、喂话，坏不了真的</small></button>
+  </nav>
+
+  <div class="sim-body">
+    <aside class="sim-side">
+      <div class="sim-kicker">EXPERIMENT</div>
+      <h2>实验</h2>
+      <p>把示例世界复制到临时目录，快进 <b>1 / 3 / 7 天</b>；不读生产 <b>data/</b>，跑完自动删，真实状态不动。</p>
+
+      <div class="sim-form">
+        <div class="sim-field wide">
+          <label>预设</label>
+          <select id="sandbox-preset"></select>
+        </div>
+        <div class="sim-field wide">
+          <label>天数</label>
+          <select id="sandbox-days">
+            <option value="1">1 天 · 短跑</option>
+            <option value="3" selected>3 天 · 推荐</option>
+            <option value="7">7 天 · 长漂移</option>
+          </select>
+        </div>
+        <div class="sim-field wide">
+          <label>seed（可选）</label>
+          <input id="sandbox-seed" type="number" min="0" step="1" placeholder="留空 = 预设 seed">
+        </div>
+        <div class="sim-param-note">同一 seed、同一预设，报告可复现；不调 LLM、不出网。</div>
+      </div>
+
+      <div class="sim-current" id="sandbox-current">待机 · 选预设 / 天数</div>
+
+      <div class="sim-facts">
+        <div><span>预设</span><b id="sandbox-fact-preset">—</b></div>
+        <div><span>seed</span><b id="sandbox-fact-seed">—</b></div>
+        <div><span>天数</span><b id="sandbox-fact-days">3</b></div>
+        <div><span>上次</span><b id="sandbox-last">—</b></div>
+      </div>
+      <div class="sim-safety">只监听 127.0.0.1；跑时按钮置灰，同时只允许一个；快照 / 对比留 v2。</div>
+    </aside>
+
+    <main class="sim-main">
+      <div class="sim-summary">
+        <div class="sim-stat"><span>DAYS</span><b id="sandbox-days-label">—</b></div>
+        <div class="sim-stat"><span>RESULT</span><b id="sandbox-result">—</b></div>
+        <div class="sim-stat"><span>REAL DATA</span><b id="sandbox-real">—</b></div>
+        <div class="sim-stat"><span>ELAPSED</span><b id="sandbox-time">—</b></div>
+      </div>
+      <div class="sandbox-report" id="sandbox-report">
+        <div class="sandbox-empty">尚未运行。选预设与天数，点「跑实验」。</div>
+      </div>
+    </main>
+  </div>
+</div>
+
 <div class="cmd-backdrop" id="cmd-backdrop"></div>
 <aside class="cmd-panel" id="cmd-panel" aria-hidden="true">
   <div class="cmd-head">
     <div class="cmd-title"><span class="cmd-index">CMD</span><span class="cmd-zh">命令</span><i>UI → QUEUE</i></div>
     <button class="cmd-x" id="cmd-close">×</button>
   </div>
-  <div class="cmd-now" id="cmd-now">她此刻 · —</div>
+  <div class="cmd-now" id="cmd-now">此刻 · —</div>
   <div class="cmd-note">只写 <b>data/ui_commands/</b> · 心跳每分钟消费 · 10 分钟内有效</div>
   <div class="cmd-grid" id="cmd-grid"></div>
-  <div class="cmd-status" id="cmd-status">选一条指令。不会写她的状态文件。</div>
+  <div class="cmd-status" id="cmd-status">选一条指令。不会写状态文件。</div>
   <div class="cmd-history-head"><span>最近指令</span><i>READ ONLY</i></div>
   <div class="cmd-history" id="cmd-history"></div>
   <div class="cmd-foot">执行失败会被丢弃并记日志；面板不重试。</div>
@@ -360,7 +439,7 @@
 
 <footer class="foot">
   <div class="foot-left">
-    <span class="shield"></span>只读 · 127.0.0.1:8765 · 不写她的状态文件
+    <span class="shield"></span>只读 · 127.0.0.1:8766 · 不写状态文件
   </div>
   <div class="foot-right">
     <span id="fresh-state">状态 —</span>

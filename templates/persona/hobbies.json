@@ -1,0 +1,29 @@
+{
+  "_note": "爱好：手里能同时有几件事、怎么推进、被打断怎么接着算。",
+  "slots": 2,
+  "resume_after_break": true,
+  "projects": [
+    {
+      "id": "series",
+      "kind": "watch",
+      "name": "追一部番",
+      "steps": ["第 1 集", "第 2 集", "第 3 集", "第 4 集"],
+      "minutes_per_step": 20,
+      "prefer_weight": 1.8,
+      "_note": "steps 只是进度刻度，叫什么由别人改。"
+    },
+    {
+      "id": "drawing",
+      "kind": "draw",
+      "name": "画一幅画",
+      "steps": ["线稿", "上色", "收尾"],
+      "minutes_per_step": 30,
+      "prefer_weight": 1.8
+    }
+  ],
+  "continuity": {
+    "_note": "连续几天有推进才算「一直在做」，用来给提示词一句。",
+    "days": 3
+  },
+  "max_open": 2
+}

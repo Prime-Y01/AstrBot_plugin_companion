@@ -1,0 +1,42 @@
+{
+  "_note": "身体：体力怎么掉怎么回、周期性状态、生病表现。全部可调、可关。默认是最中性的配置。",
+  "energy": {
+    "start": 0.75,
+    "decay_per_hour": 0.06,
+    "sleep_recover_per_hour": 0.12,
+    "nap_recover": 0.2,
+    "meal_recover": 0.15,
+    "low_threshold": 0.25,
+    "_note": "低于 low_threshold 时，出门类活动会被自动排除。"
+  },
+  "cycle": {
+    "_note": "【可选模块】周期性身体状态，默认关闭。经期只是它的一种用法；也可以拿来模拟「低电量周」「情绪周期」，或者干脆不用。",
+    "enabled": false,
+    "name": "周期",
+    "length_days": 28,
+    "active_days": 5,
+    "intensity_curve": [0.8, 0.9, 0.7, 0.5, 0.35],
+    "energy_penalty": 0.15,
+    "_note2": "active_days 与 intensity_curve 长度要一致；enabled=false 时整块跳过。"
+  },
+  "sleep": {
+    "need_hours": 8,
+    "debt_threshold_hours": 2,
+    "nap_window": ["13:00", "21:00"],
+    "nap_minutes": [45, 75]
+  },
+  "sick": {
+    "_note": "生病是状态机，不是随机惩罚；概率由模板定。",
+    "trigger": ["淋雨", "着凉", "熬夜"],
+    "probability": 0.15,
+    "duration_hours": [12, 36],
+    "pain_extra": 0.2,
+    "energy_cap": 0.35
+  },
+  "refuse": {
+    "_note": "身体不舒服时可以拒绝，拒绝不需要理由。",
+    "enabled": true,
+    "pain_threshold": 0.6,
+    "energy_threshold": 0.2
+  }
+}

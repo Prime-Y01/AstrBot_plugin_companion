@@ -8,4 +8,7 @@ tmp_engine/
 tests/__pycache__/
 panel_cache/
 panel_logs/
+sandbox_tmp/
+sandbox/reports/
+sandbox/snapshots/
 *.log

@@ -14,11 +14,13 @@
   var EMO = [];
   var MASK = true;
   var FEATURES = {};
+  var PRONOUN = "TA";
   var MEM_OPEN_ID = null;
   var MEM_VIEW = false;
   var SIM_VIEW = false;
   var SIM_SCENARIO = null;
   var CMD_VIEW = false;
+  var SANDBOX_VIEW = false;
 
   try {
     var params = new URLSearchParams(window.location.search);
@@ -30,6 +32,7 @@
     SIM_VIEW = params.get("view") === "sim";
     SIM_SCENARIO = params.get("scenario");
     CMD_VIEW = params.get("view") === "cmd";
+    SANDBOX_VIEW = params.get("view") === "sandbox";
     MEM_OPEN_ID = params.get("open");
   } catch (e) { /* 本地存储不可用就按默认上镜模式 */ }
 
@@ -73,11 +76,17 @@
     var profile = (data && data.profile) || {};
     var features = (data && data.features) || {};
     FEATURES = features;
-    setText("her-name", profile.her_name || "她");
+    PRONOUN = profile.pronoun || "TA";
+    setText("her-name", profile.her_name || "TA");
     setText("brand-title", profile.title || "予其真实");
     setText("brand-sub", profile.subtitle || "COMPANION · STATE");
-    document.title = (profile.her_name || "她") + " · " + (profile.title || "予其真实");
+    document.title = (profile.her_name || "TA") + " · " + (profile.title || "予其真实");
     [["open-sim", "sim"], ["open-memory", "memory"], ["open-command", "commands"]].forEach(function (pair) {
+      var el = $("#" + pair[0]);
+      if (el) el.style.display = features[pair[1]] === false ? "none" : "";
+    });
+    /* 模块关掉时整卡隐藏（v0.6 模块开关） */
+    [["card-emotions", "emotion"], ["card-growth", "growth"]].forEach(function (pair) {
       var el = $("#" + pair[0]);
       if (el) el.style.display = features[pair[1]] === false ? "none" : "";
     });
@@ -94,6 +103,7 @@
     applyProfile(data);
     renderClock(true);
     renderNow(data.state);
+    renderToday(data.today);
     renderEmotions(data.emotions);
     renderGrowth(data.growth);
     renderFoot(data);
@@ -161,7 +171,7 @@
 
     var narrative = $("#narrative");
     if (narrative) {
-      var lines = state.narrative && state.narrative.length ? state.narrative : ["她正在过自己的日子。"];
+      var lines = state.narrative && state.narrative.length ? state.narrative : [PRONOUN + "正在过自己的日子。"];
       narrative.innerHTML = lines.map(function (line) { return "<span>" + esc(line) + "</span>"; }).join("<br>");
     }
 
@@ -192,6 +202,45 @@
       html += '<div class="life-discovery" title="' + esc(life.discovery) + '"><b>发现</b>' + esc(life.discovery) + "</div>";
     }
     list.innerHTML = html;
+  }
+
+  /* 今天：一行摘要；空就整卡隐藏，不占位。最近 5 条可展开（默认收起）。 */
+  function renderToday(today) {
+    if (typeof MASK !== 'undefined' && MASK) { var _tb = document.querySelector('.today-line'); if (_tb) _tb.hidden = true; return; }
+
+    var box = $("#card-today-line");
+    if (!box) return;
+    var line = today && today.line ? String(today.line) : "";
+    if (!line) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    var body = $("#today-line-text");
+    if (body) {
+      body.textContent = line;
+      body.title = line;
+    }
+    var list = $("#today-line-items");
+    var toggle = $("#today-line-toggle");
+    if (!list || !toggle) return;
+    var rows = (today && today.items) || [];
+    if (!rows.length) {
+      list.innerHTML = "";
+      list.hidden = true;
+      toggle.hidden = true;
+      toggle.textContent = "展开";
+      toggle.setAttribute("aria-expanded", "false");
+      return;
+    }
+    list.innerHTML = rows.slice(0, 5).map(function (row) {
+      var when = row.time ? '<span class="t">' + esc(row.time) + "</span>" : "";
+      return '<div class="today-line-item" title="' + esc(row.text || "") + '">' +
+        when + '<span class="x">' + esc(row.text || "") + "</span></div>";
+    }).join("");
+    toggle.hidden = false;
+    toggle.textContent = list.hidden ? "展开" : "收起";
+    toggle.setAttribute("aria-expanded", list.hidden ? "false" : "true");
   }
 
   function renderDay(day, act) {
@@ -231,20 +280,6 @@
     setText("mood-val", mood.available ? mood.percent + "%" : "——");
     setWidth("mood-bar", mood.available ? mood.percent : 0);
     setText("mood-sub", mood.available ? mood.text : " ");
-
-    var desireMeter = $("#meter-desire");
-    var desireLabel = $("#desire-label");
-    if (MASK) {
-      if (desireLabel) desireLabel.textContent = "私密";
-      setText("desire-val", "已遮");
-      setWidth("desire-bar", 0);
-      if (desireMeter) desireMeter.classList.add("masked");
-    } else {
-      if (desireLabel) desireLabel.textContent = "欲望";
-      setText("desire-val", body.libido_percent == null ? "——" : body.libido_percent + "%");
-      setWidth("desire-bar", body.libido_percent == null ? 0 : body.libido_percent);
-      if (desireMeter) desireMeter.classList.remove("masked");
-    }
 
     setText("growth-val", growth.count == null ? "——" : growth.count + " 条");
     var dots = "";
@@ -299,7 +334,7 @@
   function renderEventStrip(events) {
     var box = $("#events");
     if (!events.length) {
-      box.innerHTML = '<div class="ev-empty">过去 24 小时，她没什么情绪起伏。</div>';
+      box.innerHTML = '<div class="ev-empty">过去 24 小时，' + PRONOUN + '没什么情绪起伏。</div>';
       return;
     }
     var colors = {};
@@ -338,7 +373,7 @@
 
     var foot = $("#growth-foot");
     if (!growth.available) {
-      foot.textContent = growth.error || "成长库暂时读不到（面板只读副本，不影响她）。";
+      foot.textContent = growth.error || "成长库暂时读不到（面板只读副本，不影响角色）。";
     } else if (growth.count > 5) {
       foot.textContent = "更早的 " + (growth.count - 5) + " 条记在 growth.db 里；这里只放最近五条。";
     } else if (!items.length) {
@@ -627,7 +662,7 @@
 
   var MINI = {
     stars: [],
-    cam: { yaw: 0.35, pitch: -0.12, dist: 2.3 },
+    cam: { yaw: 0.35, pitch: -0.12, dist: 2.3, tx: 0, ty: 0, tz: 0 },
     running: false,
     raf: 0,
     last: 0,
@@ -962,7 +997,12 @@
     }
   }
 
-  function project3D(x, y, z, cam, cx, cy, scale) {    var cyaw = Math.cos(cam.yaw), syaw = Math.sin(cam.yaw);
+  function project3D(x, y, z, cam, cx, cy, scale) {
+    // 相机平移必须参与投影；否则 zoomToStar 只改 dist，永远缩到星云中心。
+    x -= cam.tx || 0;
+    y -= cam.ty || 0;
+    z -= cam.tz || 0;
+    var cyaw = Math.cos(cam.yaw), syaw = Math.sin(cam.yaw);
     var x1 = x * cyaw - z * syaw;
     var z1 = x * syaw + z * cyaw;
     var cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
@@ -1766,11 +1806,11 @@
   var SIM_DATA = null;
   var SIM_POLL = null;
   var SIM_META = {
-    full: { label: "引擎自检", adult: false, safe: true, params: [] },
-    weather_matrix: { label: "天气 × 身体矩阵", adult: false, safe: true, params: [] },
-    outing_day: { label: "一日出门", adult: false, safe: true, params: ["place", "weather", "mood", "pain", "energy", "scene"] },
+    full: { label: "引擎自检", safe: true, params: [] },
+    weather_matrix: { label: "天气 × 身体矩阵", safe: true, params: [] },
+    outing_day: { label: "一日出门", safe: true, params: ["place", "weather", "mood", "pain", "energy", "scene"] },
     custom_outing: {
-      label: "自定义出门", adult: false, safe: true,
+      label: "自定义出门", safe: true,
       params: ["place_name", "address", "district", "station", "line", "location",
                "route_minutes", "fare", "weather_text", "scene_name",
                "mood", "pain", "energy", "seed"]
@@ -1821,7 +1861,7 @@
 
   function updateSimParams() {
     var scenario = $("#sim-scenario").value;
-    var meta = SIM_META[scenario] || { label: scenario, adult: false, safe: false, params: [] };
+    var meta = SIM_META[scenario] || { label: scenario, safe: false, params: [] };
     Object.keys(SIM_PARAM_IDS).forEach(function (key) {
       var el = $(SIM_PARAM_IDS[key]);
       if (!el) return;
@@ -1831,12 +1871,6 @@
     });
     var custom = $("#sim-custom-grid");
     if (custom) custom.style.display = scenario === "custom_outing" ? "" : "none";
-    var adult = $("#sim-adult");
-    if (adult) {
-      var show = !MASK && !meta.safe;
-      adult.classList.toggle("show", show);
-      adult.textContent = meta.adult ? "成人场景 · 不上镜" : "含成人内容 · 不上镜";
-    }
     setText("sim-current", "场景 " + meta.label + " · " + (meta.params.length ? meta.params.join(" / ") : "固定套件"));
   }
 
@@ -1869,7 +1903,7 @@
   }
 
   function simMeta(scenario) {
-    return SIM_META[scenario] || { label: scenario || "—", adult: false, safe: false, params: [] };
+    return SIM_META[scenario] || { label: scenario || "—", safe: false, params: [] };
   }
 
   function simLabel(status) {
@@ -1890,7 +1924,9 @@
 
   function openSim() {
     if (FEATURES.sim === false) return;
+    closeSandbox();
     closeCommand();
+    setSimTab("self");
     $("#sim").classList.add("open");
     $("#sim").setAttribute("aria-hidden", "false");
     refreshSimScenarioOptions();
@@ -1899,6 +1935,15 @@
       updateSimParams();
     }
     fetchSimStatus();
+  }
+
+  function setSimTab(tab) {
+    var name = tab === "self" ? "self" : "lab";
+    document.querySelectorAll("[data-sim-tab]").forEach(function (btn) {
+      var active = btn.getAttribute("data-sim-tab") === name;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", active ? "true" : "false");
+    });
   }
 
   function closeSim() {
@@ -1952,7 +1997,7 @@
       setText("sim-time", "—");
       setText("sim-last", "上镜模式 · 已隐藏");
       setText("sim-fact-checks", "—");
-      $("#sim-log").innerHTML = '<div class="ln dim">上镜模式：成人/非上镜模拟已隐藏。切到 outing_day，或关掉上镜模式。</div>';
+      $("#sim-log").innerHTML = '<div class="ln dim">上镜模式：只显示 outing_day。切到 outing_day，或关掉上镜模式。</div>';
       setText("sim-log-note", "上镜模式 · 已隐藏");
       return;
     }
@@ -2079,7 +2124,7 @@
   }
 
   function bindSim() {
-    $("#open-sim").addEventListener("click", openSim);
+    $("#open-sim").addEventListener("click", openSandbox);
     $("#close-sim").addEventListener("click", closeSim);
     $("#sim-run").addEventListener("click", startSim);
     $("#sim-stop").addEventListener("click", stopSim);
@@ -2094,6 +2139,296 @@
     refreshSimScenarioOptions();
     if (SIM_DATA && $("#sim").classList.contains("open")) renderSim(SIM_DATA);
   };
+
+  /* ---------------- 沙箱 ---------------- */
+  var SANDBOX_DATA = null;
+  var SANDBOX_POLL = null;
+  var SANDBOX_ID = null;
+
+  function sandboxLabel(status) {
+    if (status === "running") return "跑实验中";
+    if (status === "done") return "完成";
+    if (status === "error") return "失败";
+    return "待机";
+  }
+
+  function sandboxEmotion(obj) {
+    if (!obj) return "—";
+    if (typeof obj === "string") return obj;
+    if (obj.summary) return obj.summary;
+    var current = obj.current || obj;
+    var items = Object.keys(current).map(function (key) {
+      return [key, Number(current[key]) || 0];
+    }).filter(function (row) { return row[1] >= 0.01; });
+    items.sort(function (a, b) { return b[1] - a[1]; });
+    if (!items.length) return "无";
+    return items.slice(0, 3).map(function (row) {
+      return row[0] + " " + row[1].toFixed(2);
+    }).join(" / ");
+  }
+
+  function sandboxPresetOptions(presets, selected) {
+    var sel = $("#sandbox-preset");
+    if (!sel) return;
+    var rows = Array.isArray(presets) ? presets : [];
+    if (!rows.length) rows = [{ name: "daily", description: "日常一天" }];
+    var keep = selected || sel.value || "daily";
+    sel.innerHTML = "";
+    rows.forEach(function (row) {
+      var option = document.createElement("option");
+      option.value = row.name;
+      option.textContent = row.name + (row.description ? " · " + row.description : "");
+      sel.appendChild(option);
+    });
+    var has = rows.some(function (row) { return row.name === keep; });
+    sel.value = has ? keep : rows[0].name;
+  }
+
+  function openSandbox() {
+    if (FEATURES.sandbox === false) return;
+    closeSim();
+    closeCommand();
+    setSimTab("lab");
+    var view = $("#sandbox");
+    if (!view) return;
+    view.classList.add("open");
+    view.setAttribute("aria-hidden", "false");
+    fetchSandboxPresets();
+    if (SANDBOX_ID) fetchSandboxReport(SANDBOX_ID);
+  }
+
+  function closeSandbox() {
+    var view = $("#sandbox");
+    if (view) {
+      view.classList.remove("open");
+      view.setAttribute("aria-hidden", "true");
+    }
+    stopSandboxPoll();
+  }
+
+  function stopSandboxPoll() {
+    if (SANDBOX_POLL) {
+      clearTimeout(SANDBOX_POLL);
+      SANDBOX_POLL = null;
+    }
+  }
+
+  function fetchSandboxPresets() {
+    fetch("/api/sandbox/presets", { cache: "no-store" })
+      .then(function (res) { return res.json(); })
+      .then(function (data) {
+        sandboxPresetOptions(data.presets || [], SANDBOX_DATA && SANDBOX_DATA.preset);
+        if (!SANDBOX_DATA) {
+          setText("sandbox-current", "待机 · 选预设 / 天数");
+        }
+      })
+      .catch(function () {
+        sandboxPresetOptions([], "");
+      });
+  }
+
+  function renderSandbox(data) {
+    SANDBOX_DATA = data || {};
+    var status = data.status || "idle";
+    var running = status === "running";
+    var report = data.report || null;
+    var pill = $("#sandbox-pill");
+    if (pill) {
+      pill.textContent = sandboxLabel(status);
+      pill.className = "sim-pill" + (running ? " running" : (status === "done" ? " passed" : (status === "error" ? " failed" : "")));
+    }
+    var run = $("#sandbox-run");
+    if (run) run.disabled = running;
+    ["#sandbox-preset", "#sandbox-days", "#sandbox-seed"].forEach(function (sel) {
+      var el = $(sel);
+      if (el) el.disabled = running;
+    });
+
+    if (Array.isArray(data.presets)) {
+      sandboxPresetOptions(data.presets, data.preset);
+    } else if ($("#sandbox-preset") && !$("#sandbox-preset").options.length) {
+      sandboxPresetOptions([], data.preset);
+    }
+    if (data.days) {
+      var daysEl = $("#sandbox-days");
+      if (daysEl) daysEl.value = String(data.days);
+    }
+    setText("sandbox-fact-preset", data.preset || "—");
+    setText("sandbox-fact-seed", data.seed != null ? String(data.seed) : "预设");
+    setText("sandbox-fact-days", data.days ? data.days + " 天" : ($("#sandbox-days") ? $("#sandbox-days").value + " 天" : "—"));
+    setText("sandbox-current", running ? ("运行中 · " + (data.preset || "?") + " · " + (data.days || "?") + " 天") :
+      (report ? "上次完成 · " + (data.preset || report.preset || "?") + " · " + (data.days || report.days || "?") + " 天" : "待机 · 选预设 / 天数"));
+    setText("sandbox-days-label", data.days ? data.days + " 天" : "—");
+    setText("sandbox-time", data.elapsed != null ? data.elapsed + "s" : "—");
+
+    var resultEl = $("#sandbox-result");
+    var realEl = $("#sandbox-real");
+    if (!report) {
+      if (resultEl) {
+        resultEl.textContent = running ? "RUNNING" : (status === "error" ? "ERROR" : "—");
+        resultEl.className = status === "error" ? "bad" : (running ? "ok" : "");
+      }
+      if (realEl) { realEl.textContent = "—"; realEl.className = ""; }
+      var empty = $("#sandbox-report");
+      if (empty) {
+        empty.innerHTML = '<div class="sandbox-empty">' + (running ? "实验正在跑：临时目录里推进，不碰生产 data/。" :
+          (data.error ? esc(data.error) : "尚未运行。选预设与天数，点「跑实验」。")) + "</div>";
+      }
+      setText("sandbox-last", data.ended ? "上次失败" : "—");
+      return;
+    }
+
+    var errors = report.errors || [];
+    if (resultEl) {
+      resultEl.textContent = errors.length ? "ERROR" : "DONE";
+      resultEl.className = errors.length ? "bad" : "ok";
+    }
+    if (realEl) {
+      realEl.textContent = report.prod_data_unchanged ? "未变" : "有变化";
+      realEl.className = report.prod_data_unchanged ? "ok" : "bad";
+    }
+    if (data.ended) {
+      var d = new Date(data.ended * 1000);
+      setText("sandbox-last", pad(d.getHours()) + ":" + pad(d.getMinutes()) + " · " + (data.days || report.days) + " 天");
+    }
+
+    var moodBefore = report.mood_before != null ? Number(report.mood_before).toFixed(2) : "—";
+    var moodAfter = report.mood_after != null ? Number(report.mood_after).toFixed(2) : "—";
+    var metrics = [
+      ["预设", (report.preset || data.preset || "—") + (report.seed != null ? " · seed " + report.seed : ""), ""],
+      ["作息", (report.activity_before || "—") + " → " + (report.activity_after || "—") + " · " + (report.transitions || 0) + " 次", ""],
+      ["心情", moodBefore + " → " + moodAfter, ""],
+      ["情绪", sandboxEmotion(report.emotion_before) + " → " + sandboxEmotion(report.emotion_after), ""],
+      ["记忆", (report.memory_before || 0) + " → " + (report.memory_after || 0), ""],
+      ["时间线", (report.timeline_before || 0) + " → " + (report.timeline_after || 0), ""],
+      ["生产数据", report.prod_data_unchanged ? "未改动 ✅" : "有变化 ⚠️", report.prod_data_unchanged ? "ok" : "bad"],
+      ["隔离", report.isolated ? "临时目录 ✅" : "未确认", report.isolated ? "ok" : "bad"]
+    ];
+    var html = '<div class="sb-metrics">' + metrics.map(function (row) {
+      return '<div class="sb-metric"><span>' + esc(row[0]) + '</span><b class="' + row[2] + '">' + esc(row[1]) + "</b></div>";
+    }).join("") + "</div>";
+
+    if (errors.length) {
+      html += '<div class="sb-note sb-error">错误：' + esc(errors.slice(0, 3).join("；")) + "</div>";
+    }
+    if (report.warnings && report.warnings.length) {
+      html += '<div class="sb-note">提示：' + esc(report.warnings.slice(0, 2).join("；")) + "</div>";
+    }
+    var script = report.script || {};
+    html += '<div class="sb-section"><div class="sb-section-head">剧本因果 · ' + (report.dialogue || []).length + ' 条' +
+      (script.entries ? " · 喂入 " + (script.fed || 0) + "/" + script.entries : "") + "</div>";
+    if (!(report.dialogue || []).length) {
+      html += '<div class="sb-note">这次没有喂入剧本行。</div>';
+    } else {
+      html += '<div class="sb-dialogue">' + report.dialogue.map(function (row) {
+        var verdict = String(row.verdict || (row.kind === "set" ? "已应用" : "未判"));
+        var cls = verdict === "PASS" ? "pass" : (verdict === "差异" ? "diff" : (row.kind === "set" ? "pass" : "unknown"));
+        var body = row.kind === "set" ? (row.note || "已应用") : (row.text || "");
+        var meta = [];
+        if (row.mood_before != null) meta.push("心情 " + Number(row.mood_before).toFixed(2) + "→" + Number(row.mood_after).toFixed(2));
+        if (row.emotion_before) meta.push("情绪 " + sandboxEmotion(row.emotion_before) + " → " + sandboxEmotion(row.emotion_after));
+        if (row.changes) meta.push("变更 " + Object.keys(row.changes).length + " 项");
+        if (row.events && row.events.length) meta.push("事件 " + row.events.join("/"));
+        if (row.expect) meta.push("期望 " + row.expect);
+        return '<div class="sb-row ' + cls + '">' +
+          '<div class="sb-row-top"><span class="sb-row-at">' + esc(row.at_display || "—") + '</span>' +
+          '<span class="sb-row-text">' + esc(body) + '</span>' +
+          '<span class="sb-verdict">' + esc(verdict) + "</span></div>" +
+          (meta.length ? '<div class="sb-row-meta">' + esc(meta.join(" · ")) + "</div>" : "") +
+          (row.note && row.kind !== "set" ? '<div class="sb-row-meta">' + esc(row.note) + "</div>" : "") +
+          "</div>";
+      }).join("") + "</div>";
+    }
+    if (script.skipped && script.skipped.length) {
+      html += '<div class="sb-section-head">跳过 ' + script.skipped.length + ' 条</div><div class="sb-note">' +
+        script.skipped.slice(0, 5).map(function (row) {
+          return esc((row.at_display || "") + " " + (row.text || "") + "（" + (row.reason || "") + "）");
+        }).join("<br>") + "</div>";
+    }
+    html += "</div>";
+    var reportEl = $("#sandbox-report");
+    if (reportEl) reportEl.innerHTML = html;
+  }
+
+  function fetchSandboxReport(id) {
+    stopSandboxPoll();
+    fetch("/api/sandbox/report/" + encodeURIComponent(id), { cache: "no-store" })
+      .then(function (res) {
+        return res.json().then(function (body) { return { ok: res.ok, body: body }; });
+      })
+      .then(function (result) {
+        if (!result.ok) throw new Error(result.body.error || "读取报告失败");
+        renderSandbox(result.body);
+        if (result.body.status === "running") {
+          SANDBOX_POLL = setTimeout(function () { fetchSandboxReport(id); }, 700);
+        }
+      })
+      .catch(function (err) {
+        setText("sandbox-current", "读取失败：" + err.message);
+        setText("sandbox-pill", "失败");
+      });
+  }
+
+  function startSandbox() {
+    stopSandboxPoll();
+    var preset = $("#sandbox-preset") ? $("#sandbox-preset").value : "daily";
+    var days = $("#sandbox-days") ? $("#sandbox-days").value : "3";
+    var seedEl = $("#sandbox-seed");
+    var seed = seedEl && seedEl.value.trim() !== "" ? Number(seedEl.value) : null;
+    if (seed !== null && !isFinite(seed)) {
+      setText("sandbox-pill", "失败");
+      setText("sandbox-current", "seed 必须是整数");
+      return;
+    }
+    var run = $("#sandbox-run");
+    if (run) run.disabled = true;
+    ["#sandbox-preset", "#sandbox-days", "#sandbox-seed"].forEach(function (sel) {
+      var el = $(sel);
+      if (el) el.disabled = true;
+    });
+    setText("sandbox-pill", "跑实验中");
+    setText("sandbox-current", "启动中 · " + preset + " · " + days + " 天");
+    fetch("/api/sandbox/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Panel": "1" },
+      body: JSON.stringify({ preset: preset, days: Number(days), seed: seed })
+    })
+      .then(function (res) { return res.json().then(function (body) { return { ok: res.ok, body: body }; }); })
+      .then(function (result) {
+        if (!result.ok) throw new Error(result.body.error || "启动失败");
+        SANDBOX_ID = result.body.id;
+        fetchSandboxReport(SANDBOX_ID);
+      })
+      .catch(function (err) {
+        if (run) run.disabled = false;
+        ["#sandbox-preset", "#sandbox-days", "#sandbox-seed"].forEach(function (sel) {
+          var el = $(sel);
+          if (el) el.disabled = false;
+        });
+        setText("sandbox-pill", "失败");
+        setText("sandbox-current", "启动失败：" + err.message);
+      });
+  }
+
+  function bindSimTabs() {
+    document.querySelectorAll("[data-sim-tab]").forEach(function (btn) {
+      btn.addEventListener("click", function () {
+        if (btn.getAttribute("data-sim-tab") === "self") openSim();
+        else openSandbox();
+      });
+    });
+  }
+
+  function bindSandbox() {
+    var close = $("#close-sandbox");
+    if (close) close.addEventListener("click", closeSandbox);
+    var run = $("#sandbox-run");
+    if (run) run.addEventListener("click", startSandbox);
+    document.addEventListener("keydown", function (ev) {
+      var view = $("#sandbox");
+      if (ev.key === "Escape" && view && view.classList.contains("open")) closeSandbox();
+    });
+  }
 
   /* ---------------- 命令面板 ---------------- */
   var CMD_DATA = null;
@@ -2160,7 +2495,7 @@
     CMD_DATA = data;
     var current = data.current || {};
     var activity = current.activity || {};
-    var nowText = "她此刻 · " + (activity.label || "—");
+    var nowText = PRONOUN + "此刻 · " + (activity.label || "—");
     if (current.room) nowText += " · " + current.room;
     setText("cmd-now", nowText);
 
@@ -2274,15 +2609,28 @@
         applyMask();
       });
     }
+    var todayToggle = $("#today-line-toggle");
+    if (todayToggle) {
+      todayToggle.addEventListener("click", function () {
+        var list = $("#today-line-items");
+        if (!list) return;
+        list.hidden = !list.hidden;
+        todayToggle.textContent = list.hidden ? "展开" : "收起";
+        todayToggle.setAttribute("aria-expanded", list.hidden ? "false" : "true");
+      });
+    }
     if (DATA) render(DATA);
     else load();
     bindMemory();
     bindSim();
+    bindSimTabs();
+    bindSandbox();
     bindCommand();
     loadMemoryCount();
     if (MEM_VIEW) setTimeout(openMemory, 120);
     if (SIM_VIEW) setTimeout(openSim, 120);
     if (CMD_VIEW) setTimeout(openCommand, 120);
+    if (SANDBOX_VIEW) setTimeout(openSandbox, 120);
     setInterval(load, 60 * 1000);
     setInterval(renderClock, 1000);
     document.addEventListener("visibilitychange", function () {

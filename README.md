@@ -1,15 +1,15 @@
 # 予其真实 · AstrBot 插件
 
-**v0.2.2** · 2026-11-08
+**v0.6.0** · 2026-12-08
 
 一个独立的「予其真实」面板，加上一套轻量的状态引擎。装进 AstrBot 后：
 
 - 右上角「记忆」看 3D 星图；
-- 「此刻 / 情绪 / 今天她 / 成长」四块实时状态；
-- 「命令」抽屉发 7 个白名单指令：睡觉 / 起床 / 吃饭 / 出门 / 喝水 / 夸她 / 安静；
+- 「此刻 / 情绪 / 今天 / 成长」四块实时状态；
+- 「命令」抽屉发 7 个白名单指令：睡觉 / 起床 / 吃饭 / 出门 / 喝水 / 夸一句 / 安静；
 - 记忆详情立即展开，显示 `#id`；支持上一条/下一条、方向键、悬停提示、小星图选中高亮；
 - 心跳每分钟推进作息、消费命令；
-- **主人私聊**会更新她的活动、心情、今天她、情绪和记忆（可关）；
+- **主人私聊**会更新角色的活动、心情、今天、情绪和记忆（可关）；
 - 面板是独立进程，崩了不影响 bot。
 
 ![面板示例](docs/demo_main.png)
@@ -26,6 +26,20 @@
 
 ## 安装
 
+### 从 GitHub Release 安装（推荐）
+
+1. 打开 [Releases](https://github.com/Prime-Y01/AstrBot_plugin_companion/releases)，下载最新的
+   `astrbot_plugin_companion_v0.4.0.zip`（不用解压）。
+2. 打开 AstrBot WebUI 的插件页（不同版本叫「插件管理 / 插件市场」）→ 上传安装，选这个 zip。
+3. 启用插件；首次启动会写入示例数据。
+4. 在插件配置里改端口、名字；默认：
+   - 面板：`http://127.0.0.1:8766`（开源默认；被占用会自动往后找）
+   - 心跳：60 秒
+   - 示例数据：开
+5. 也可以对 bot 发 `/面板`（仅管理员）拿地址。
+
+### 手动放文件夹
+
 1. 把整个 `astrbot_plugin_companion/` 放进：
 
 ```
@@ -33,11 +47,7 @@ AstrBot/data/plugins/astrbot_plugin_companion/
 ```
 
 2. 重启 AstrBot（或在插件管理里重载）。
-3. 在 AstrBot 的插件配置里改端口、名字；默认：
-   - 面板：`http://127.0.0.1:8765`
-   - 心跳：60 秒
-   - 示例数据：开
-4. 也可以对 bot 发 `/面板`（仅管理员）拿地址。
+3. 其余配置同上。
 
 插件数据在：
 
@@ -49,14 +59,63 @@ AstrBot/data/plugin_data/astrbot_plugin_companion/
 
 ---
 
+## 角色模板（v0.5 新增）
+
+**她是谁，由六张表决定，不写在代码里。** 表在 `templates/persona/`，改表不改代码：
+
+| 表 | 管什么 |
+|---|---|
+| `example.json` | 名字、第三人称称呼、性别（**留空=不指定**）、说话风格 |
+| `emotion.json` | 有哪几种情绪、多久消、什么话触发、怎么哄 |
+| `relation.json` | 什么算承诺、到期没做怎么算、闹几轮、怎么和好 |
+| `body.json` | 体力曲线、可选周期模块（**默认关**）、生病、能不能拒绝 |
+| `proactive.json` | 除了判定开关/上限/安静时段，还管最低分与同话题窗口 |
+| `hobbies.json` | 手里几件事、每件事几步、被打断怎么接着算 |
+
+用法：把 `templates/persona/` 复制到 `plugin_data/persona/` 改那份（优先级更高），重启生效。
+字段说明见 [docs/templates.md](docs/templates.md)；主动消息怎么接见 [docs/proactive.md](docs/proactive.md)。
+
+> 别人装同一个插件，改自己的表，长出来的是他自己的角色——**不是这一个**。
+
+## 选哪些模块（v0.6 新增）
+
+这个包是**可选模块的集合**：不想要的整块关掉，不加载、不判定、面板也不显示。
+
+| 配置项 | 关掉之后 |
+|---|---|
+| `emotion_enabled` | 不算情绪、不衰减，面板不显示情绪卡 |
+| `body_enabled` | 体力不再变化、不算周期和生病 |
+| `relation_enabled` | 不记承诺、不判失约、不进入别扭 |
+| `hobbies_enabled` | 不推进长期项目、不记连续天数 |
+| `growth_enabled` | 不再识别「第一次」里程碑，面板不显示成长卡 |
+| `proactive_enabled` | 引擎完全不做主动判定 |
+| `panel_enabled` | 不启动面板，`/面板` 提示已关闭 |
+| `memory_enabled` | 不接记忆（默认就是关着记忆后端的） |
+
+全部默认开启；想精简就关。关掉不等于卸载——模块代码还在，只是不跑。
+
+### 记忆（可选）
+
+默认 `memory_backend = none`，不读不写任何记忆库。要用就起一个外部记忆服务，然后：
+
+```json
+"memory_backend": "http",
+"memory_url": "http://127.0.0.1:8790",
+"memory_timeout": 3
+```
+
+服务只要实现 `POST /recall {query, limit}` → `{"items": ["..."]}`、`POST /remember {text, kind}`、
+`POST /forget {id}` 三个接口。**服务挂了只会返回空，不会卡聊天**。
+详见 [docs/memory.md](docs/memory.md)。
+
 ## 配置
 
 | 键 | 默认 | 说明 |
 |---|---|---|
 | `enabled` | `true` | 启用面板与心跳 |
 | `demo_mode` | `true` | 首次启动写示例数据；关掉则空白状态 |
-| `port` | `8765` | 只监听 `127.0.0.1`；被占用会自动往后找 |
-| `her_name` | `她` | 面板上的名字 |
+| `port` | `8766` | 只监听 `127.0.0.1`；被占用会自动往后找 |
+| `persona_name` | 读模板 | 面板上的名字（旧键 `her_name` 仍兼容） |
 | `owner_name` | `你` | 主人称呼 |
 | `title` | `予其真实` | 面板标题 |
 | `heartbeat_seconds` | `60` | 推进作息 / 消费命令的间隔 |
@@ -74,16 +133,20 @@ AstrBot/data/plugin_data/astrbot_plugin_companion/
 | `memory_enabled` | `true` | 显示记忆页 |
 | `sim_enabled` | `true` | 模拟页；插件已自带 `sim/sim_her.py`，只跑示例数据 |
 
-### 模拟页（可选）
+### 模拟页（自检 / 实验）
 
-默认开启模拟页；需要隐藏时把 `sim_enabled` 设为 false。面板会显示三个安全场景：
+模拟页有两个 tab：**自检**（验证没崩，只看 PASS/FAIL）和**实验**（快进 1/3/7 天、选预设、可选 seed，跑完给报告）。下面这节说自检的三个场景；实验用 `sandbox/` 那套，见 `sandbox/README.md`。
+
+### 自检场景
+
+默认开启；需要隐藏时把 `sim_enabled` 设为 false。自检里是这几组固定场景：
 
 - `full`：插件引擎自检
 - `weather_matrix`：5 档天气 × 身体
 - `outing_day`：示例商场 / 示例公园一日
 - `custom_outing`：自定义地点/地址/路线/天气/场景
 
-只使用插件示例数据和临时目录，不读生产 `data/`，不含成人场景。
+只使用插件示例数据和临时目录，不读生产 `data/`；三个场景都是引擎自检与示例出门。
 
 #### 自定义出门
 
@@ -102,7 +165,7 @@ AstrBot/data/plugin_data/astrbot_plugin_companion/
 | `mood / pain / energy` | .75 / .1 / .7 | 0–1 |
 | `seed` | 42 | 可复现随机 |
 
-示例：打开 `http://127.0.0.1:8765/?view=sim&scenario=custom_outing`，填写后点“开始模拟”。
+示例：打开 `http://127.0.0.1:8766/?view=sim&scenario=custom_outing`，填写后点“开始模拟”。
 
 > 地址、路线、票价都是**模拟输入**，不会请求高德/地图，也不会读写生产 `data/`。
 
@@ -116,6 +179,26 @@ python demo_custom.py
 
 ---
 
+## 沙箱
+
+插件自带一个可独立运行的 N 天沙箱：假时钟把 3 天压成几秒，只跑自带 `engine/`，
+可选喂一份主人剧本，输出作息切换、情绪变化和逐条 PASS / 差异 / 未判。
+
+```powershell
+python sandbox/run.py --days 3
+python sandbox/run.py --days 1 --no-script
+python sandbox/run.py --days 3 --script sandbox/scripts/demo.json
+python sandbox/run.py --days 3 --step-minutes 30 --keep
+```
+
+- 数据默认写入 `tempfile.mkdtemp()` 临时目录，跑完删除；`--keep` 才保留。
+- 不调 LLM、不联网、不读写宿主的 `data/`；报告固定 `isolated: true` /
+  `prod_data_unchanged: true`。
+- 它测的是「状态怎么变」，不是「话说得好不好听」；剧本格式、报告字段和边界见
+  [sandbox/README.md](sandbox/README.md)。
+
+---
+
 ## 两种模式
 
 ### plugin（默认，B）
@@ -123,7 +206,7 @@ python demo_custom.py
 插件自己在 `plugin_data/astrbot_plugin_companion` 里维护状态：
 
 - 心跳推进作息、消费命令；
-- 主人私聊（默认只私聊、只主人）更新活动/心情/今天她/情绪；
+- 主人私聊（默认只私聊、只主人）更新活动/心情/今天/情绪；
 - 同一条消息按间隔写一条 v3 记忆；含「第一次」时写成长；
 - 不需要 livingmemory，不直连任何记忆库。
 
@@ -191,6 +274,7 @@ emotion/emotion.json    e{name:{i,t,cause,n}}
 emotion/shadow.jsonl    24h 事件：ts,kind,cause,i,e{}
 growth/growth.db        milestones(ts,text,key,kind,source,created,status)
 her_life.json           date, events[], discovery
+today_thread.json       day, items[]（可选；engine/thread.py 写，面板只读）
 exports/memory_export.json
 ```
 
@@ -242,6 +326,50 @@ exports/memory_export.json
 
 ---
 
+## 今日线 / 主动判定（自带、可关、不发消息）
+
+包里自带两个可选适配器。插件本体**不会**主动调用它们，所以默认零副作用：不写状态、不发消息。要接就自己在消息 hook 或心跳里调。
+
+### 今日线 `engine/thread.py`
+
+把想法 / 聊天 / 日记收成一条线：同一句 24 小时内只留一条、最多 40 条、跨天自动清空；跨零点补记旧事（例如 00:05 记 23:55 的事）不会清空当天。状态只写你的数据目录下的 `today_thread.json`（插件里直接传已有的 `self.store`；自己的 bot 传 `Store(你的数据目录)`；省略 `store` 就用包内 `data/`）。
+
+```python
+from engine.thread import TodayThread
+
+thread = TodayThread(self.store)               # 插件里用现成的 store
+thread.add("event", "做了饭", src="demo")       # 24h 去重；满了丢最旧
+thread.recent(5)                               # 最新 5 条，倒序
+thread.today_line()                            # 「今天：做了饭、看了一集动画」
+```
+
+### 主动判定 `engine/proactive.py`
+
+四类由头都抽象成回调，由宿主注入，模块不 import 任何业务代码：
+
+| 回调 | 由头 |
+|---|---|
+| `loops_provider(now)` | 没做完 / 没说完的事 |
+| `reminders_provider(now)` | 答应过、到点的事 |
+| `ambient_provider(now)` | 此刻能感知的具体事实（天气、时间……） |
+| `thread_provider(now)` | 今天做过的事 |
+
+回调返回 `{"text": "...", "reason": "..."}`、它们的列表、或一个字符串；`reason` 用于去重（缺省取 text 前 40 字）。限频：滚动 24 小时最多 `daily_cap` 条（默认 1）、同一个 `reason` 24 小时不重复、`quiet` 安静时段不判。`evaluate()` 只返回 `{"reason_type", "reason", "text"}` 或 `None`，**不发送**——发不发、走哪条通道由宿主决定。命中后只记一条 **pending**，不占额度；宿主真正发出后要调 `decider.mark_sent()`，这时才扣 24h 额度并锁定该由头；没发就不扣，但同一个由头在 pending 有效期内不会重复返回。
+
+```python
+from engine.proactive import Proactive
+
+decider = Proactive(self.store, loops_provider=my_loops, quiet=(23.5, 8.0))
+hit = decider.evaluate()                       # {"reason_type","reason","text"} 或 None
+if hit:
+    await send(hit["text"])                    # 发送在宿主
+    decider.mark_sent()                        # 真发出去后才扣额度
+```
+
+**关掉**：不调就是关；`Proactive(..., enabled=False)`（构造时关是**硬关**，运行时的 config 文件也打不开），或在数据目录写 `proactive/config.json` → `{"enabled": false}`（运行时可改，不用重启）。
+
+---
+
 ## 目录
 
 ```
@@ -254,8 +382,12 @@ engine/commands.py      命令消费
 engine/chat.py          聊天 -> 状态/记忆
 engine/memory.py        v3 记忆导出适配器
 engine/growth.py        「第一次」里程碑
+engine/thread.py        今日主线（24h 去重、最多 40 条、跨天清空）
+engine/proactive.py     主动判定（四类由头 + 限频；只判定、不发送）
 engine/store.py         原子读写
+engine/clock.py         DSH_NOW 假时钟
 sim/sim_her.py          便携隔离模拟（示例地点 + 临时目录）
+sandbox/                可开源 N 天沙箱（示例引擎 + 剧本 + 报告）
 tests/                  无依赖测试
 ```
 
@@ -266,7 +398,7 @@ tests/                  无依赖测试
 - AstrBot **4.29.3** 真实 `astrbot.api` 加载 `CompanionPlugin`：面板返回 200、名字生效、`terminate` 干净（临时数据目录）。
 - 真实 API 下跑聊天 hook：主人私聊 → 活动「陪你聊天」、记忆 30 → 31、面板同步。
 - 真实 API 下跑 external 模式：面板读外部状态、插件心跳为空、外部状态无新增写入。
-- `python -m unittest discover -s tests -v`：**17/17 PASS**。
+- `python -m unittest discover -s tests -v`：**40/40 PASS**。
 - 包内不包含本机盘符路径、私人名字或真实记忆；示例数据是虚构的。
 - 路径审计：[docs/PORTABILITY.md](docs/PORTABILITY.md)（盘符 0、绝对路径 0）。
 
@@ -282,11 +414,16 @@ python panel\server.py --data-dir demo_data --port 8780
 # 或一键 demo
 python demo.py
 
+# 可开源沙箱：3 天，报告里 prod_changed 必须是 []
+python sandbox/run.py --days 3
+
 # 测试
 python -m unittest discover -s tests -v
 ```
 
 面板进程只读状态，只写 `ui_commands/` 和面板缓存；插件引擎负责状态。默认只监听 `127.0.0.1`，没有登录，**不要**把它暴露到公网。
+
+Internal docs under docs/ must never be shipped in this package.
 
 ---
 
@@ -298,6 +435,24 @@ python -m unittest discover -s tests -v
 - 聊天 hook 默认只主人私聊；群聊、非管理员不写状态/记忆。
 - external 模式不启动插件心跳、不写外部状态；只写外部命令队列。
 - 没有把私人数据、人格、聊天记录放进仓库；示例数据可删。
+
+
+---
+
+## 路线图
+
+| 功能 | 状态 |
+|---|---|
+| **今日线**（想法 / 聊天 / 日记收成一条线） | **已开源**：`engine/thread.py`（24h 去重、最多 40 条、跨天清空） |
+| **主动判定**（四类由头 + 限频 + 安静时段） | **已开源**：`engine/proactive.py`；只判定、不发消息，发送由宿主接 |
+| 完整作息引擎（一天自动安排、到点睡/醒） | **未开源**。本包是轻量引擎，只做状态与面板 |
+| 模拟页「实验」：假时钟 + 隔离运行 + 6 个预设（daily/away3d/reunion/quarrel/sick/preperiod）+ 1/3/7 天 + 可选 seed | **v0.3 已开源** |
+| **情绪 / 身体 / 关系 / 爱好 模板化** | **v0.5 已开源**：`engine/emotion.py` `body.py` `relation.py` `hobbies.py`，六张表可调 |
+| **记忆接口** | **v0.5 留口**：`engine/memory.recall(..., backend=)`，默认返回空；真记忆由你接 |
+| 情绪三层（L1 短情绪 / L2 心情 / L3 关系） | **未开源**（后续版本） |
+| 成长里程碑自动识别 | **未开源**（后续版本） |
+| 桌面小窗（Windows 悬浮窗） | **未开源**，需读本机数据 |
+| 语音（TTS） | 不包含，用你自带的 TTS 插件 |
 
 ## License
 

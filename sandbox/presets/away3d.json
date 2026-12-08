@@ -1,0 +1,24 @@
+{
+  "name": "away3d",
+  "description": "你出远门：三天不在家，看角色会不会攒心结",
+  "profile": {
+    "start": "2026-11-10T09:00",
+    "seed": 20261111,
+    "state": {
+      "activity": "study",
+      "energy": 0.55,
+      "cycle_day": 14,
+      "desire": 0.4,
+      "mood": 0.52,
+      "with_owner": false,
+      "location": "home"
+    }
+  },
+  "timeline": [
+    {"at": "+2h", "say": "我走了，三天后回来", "expect": "平稳"},
+    {"at": "+1d", "say": "今天好累", "expect": "关心/安慰"},
+    {"at": "+2d", "say": "明天到家", "expect": "情绪变好"},
+    {"at": "+2d23h", "say": "我回来了", "expect": "情绪变好"}
+  ],
+  "observe": ["activity", "emotion", "mood", "memory_count"]
+}

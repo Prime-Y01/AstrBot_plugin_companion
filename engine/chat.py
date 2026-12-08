@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 from datetime import datetime
 
+from . import body, emotion, relation
 from .growth import maybe_add_first
 from .memory import append_memory
 from .store import Store
@@ -68,44 +69,24 @@ def _touch_life(store, now):
     store.write("her_life.json", life)
 
 
-def _touch_emotion(store, now, positive):
-    emo = store.read("emotion/emotion.json", {}) or {}
-    values = emo.get("e") if isinstance(emo.get("e"), dict) else {}
-    happy = values.get("开心") if isinstance(values.get("开心"), dict) else {}
-    happy["i"] = round(_clamp(float(happy.get("i") or 0.0) + (0.08 if positive else 0.03)), 3)
-    happy["t"] = int(now)
-    happy["cause"] = "对话"
-    happy["n"] = int(happy.get("n") or 0) + 1
-    values["开心"] = happy
-    if positive:
-        shy = values.get("羞") if isinstance(values.get("羞"), dict) else {}
-        shy["i"] = round(_clamp(float(shy.get("i") or 0.0) + 0.03), 3)
-        shy["t"] = int(now)
-        shy["cause"] = "被夸"
-        shy["n"] = int(shy.get("n") or 0) + 1
-        values["羞"] = shy
-    emo["e"] = values
-    emo["ts"] = int(now)
-    store.write("emotion/emotion.json", emo)
+def _touch_emotion(store, now, text, templates=None):
+    """Let the message move feelings, per the persona template.
 
-    at = datetime.fromtimestamp(now).strftime("%H:%M")
-    store.append_jsonl("emotion/shadow.jsonl", {
-        "ts": int(now),
-        "at": at,
-        "kind": "chat",
-        "cause": "对话",
-        "n": 1,
-        "i": round(0.5 if positive else 0.3, 3),
-        "e": {
-            "开心": round(float(values.get("开心", {}).get("i") or 0.0), 3),
-            "羞": round(float(values.get("羞", {}).get("i") or 0.0), 3),
-        },
-        "would": "",
-    })
+    Args:
+        store: State store.
+        now: Current timestamp.
+        text: Owner message.
+        templates: Loaded persona templates.
+
+    Returns:
+        List of applied trigger ids.
+    """
+    return emotion.observe(store, text, now=now, templates=templates)
 
 
 def on_message(store: Store, text_value, is_owner=True, now=None,
-               remember=True, growth=True, memory_interval=120):
+               remember=True, growth=True, memory_interval=120, templates=None,
+               modules=None):
     """Update mood/activity/emotion/today/memory from one real owner message."""
     text_value = (text_value or "").strip()
     if not text_value:
@@ -120,7 +101,18 @@ def on_message(store: Store, text_value, is_owner=True, now=None,
     mood = _bump_mood(store, now, delta)
     _set_chat_activity(store, now)
     _touch_life(store, now)
-    _touch_emotion(store, now, positive)
+    mods = modules if isinstance(modules, dict) else {}
+    emotions = []
+    sickness = ""
+    rel = {"promise": "", "made_up": False}
+    sulk = ""
+    if mods.get("emotion", True):
+        emotions = _touch_emotion(store, now, text_value, templates)
+    if mods.get("body", True):
+        sickness = body.on_message(store, text_value, now=now, templates=templates)
+    if mods.get("relation", True):
+        rel = relation.observe(store, text_value, now=now, templates=templates)
+        sulk = relation.note_owner_message(store, now=now, templates=templates)
     store.append_jsonl("timeline/%s.jsonl" % datetime.fromtimestamp(now).strftime("%Y-%m-%d"), {
         "ts": int(now),
         "kind": "chat",
@@ -141,6 +133,10 @@ def on_message(store: Store, text_value, is_owner=True, now=None,
     return {
         "mood": mood,
         "positive": positive,
+        "emotions": emotions,
+        "sickness": sickness,
+        "relation": rel,
+        "sulk": sulk,
         "negative": negative,
         "memory": memory_item is not None,
         "growth": growth_key,

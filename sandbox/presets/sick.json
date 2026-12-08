@@ -1,0 +1,24 @@
+{
+  "name": "sick",
+  "description": "生病照顾：角色发烧，你照顾",
+  "profile": {
+    "start": "2026-11-10T08:00",
+    "seed": 20261114,
+    "state": {
+      "activity": "sleep",
+      "energy": 0.18,
+      "cycle_day": 9,
+      "desire": 0.2,
+      "mood": 0.3,
+      "with_owner": true,
+      "location": "home"
+    }
+  },
+  "timeline": [
+    {"at": "+2h", "say": "你发烧了，难受吗", "expect": "关心/安慰"},
+    {"at": "+3h", "say": "我给你倒水，把药吃了", "expect": "平稳"},
+    {"at": "+8h", "say": "我回来了，今天好点吗", "expect": "情绪变好"},
+    {"at": "+9h", "set": {"energy": 0.35, "mood": 0.45, "with_owner": true}}
+  ],
+  "observe": ["energy", "emotion", "mood", "with_owner"]
+}

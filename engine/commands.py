@@ -18,7 +18,7 @@ _LABELS = {
     "eat": "去吃饭",
     "water": "喝点水",
     "out": "出门走走",
-    "praise": "夸她一句",
+    "praise": "夸一句",
     "quiet": "安静一会儿",
 }
 

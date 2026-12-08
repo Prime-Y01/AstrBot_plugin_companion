@@ -4,7 +4,39 @@ from __future__ import annotations
 
 import json
 import os
-from pathlib import Path
+import re
+from pathlib import Path, PurePosixPath, PureWindowsPath
+
+
+def safe_rel(value, default):
+    """Normalize a path that must stay inside a :class:`Store`.
+
+    Only relative paths under the store are accepted; absolute paths (POSIX,
+    Windows drive letters, UNC) and ``..`` components raise instead of
+    silently escaping the data directory.
+
+    Args:
+        value: Caller-supplied path; empty / None falls back to ``default``.
+        default: Fallback relative path.
+
+    Returns:
+        Normalized relative path using ``/`` separators.
+
+    Raises:
+        ValueError: When the path is absolute or contains a ``..`` component.
+    """
+    raw = str(value or "").strip()
+    if not raw:
+        raw = str(default or "").strip()
+    parts = [part for part in re.split(r"[\\/]+", raw) if part and part != "."]
+    if any(part == ".." for part in parts):
+        raise ValueError("path must stay inside the store: %r" % raw)
+    windows = PureWindowsPath(raw)
+    if windows.is_absolute() or windows.drive or windows.root:
+        raise ValueError("path must be relative to the store: %r" % raw)
+    if PurePosixPath(raw).is_absolute() or not parts:
+        raise ValueError("path must be a file inside the store: %r" % raw)
+    return "/".join(parts)
 
 
 class Store:

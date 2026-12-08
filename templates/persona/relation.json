@@ -1,0 +1,32 @@
+{
+  "_note": "关系：什么算承诺、什么算失约、闹几轮、怎么下台阶。",
+  "promise": {
+    "_note": "命中这些说法的句子记成一条承诺；没有明确时间的按 default_hours 算。",
+    "match": ["明天带你去", "周末一起去", "下次陪你", "答应你", "改天带"],
+    "default_hours": 24,
+    "max_open": 8
+  },
+  "broken": {
+    "_note": "到期没兑现 = 失约。代价写在这里，别人自己调。",
+    "mood_delta": -0.08,
+    "emotion": { "wronged": 0.25, "down": 0.15 },
+    "same_target_hours": 72
+  },
+  "sulk": {
+    "_note": "别扭最多闹几轮；他一开口算一轮。",
+    "max_rounds": 2,
+    "reply_style": "短、冷、不主动找话题",
+    "escalate_if_repeated": 1.5
+  },
+  "makeup": {
+    "_note": "下台阶：道歉/解释/补偿，命中就消，不需要理由也允许拒绝。",
+    "match": ["对不起", "我错了", "补偿", "是我不好", "下次一定"],
+    "cooldown_min": 10
+  },
+  "disagree": {
+    "_note": "角色可以有不同意见，并且说出来。",
+    "enabled": true,
+    "probability": 0.25,
+    "topics": ["吃什么", "看什么", "去哪"]
+  }
+}

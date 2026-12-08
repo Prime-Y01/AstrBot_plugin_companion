@@ -80,7 +80,7 @@ class PanelTest(unittest.TestCase):
     def test_payload(self):
         status, data = self.get("/api/all")
         self.assertEqual(status, 200)
-        self.assertEqual(data["profile"]["her_name"], "她")
+        self.assertEqual(data["profile"]["her_name"], "TA")  # 默认中性，不预设性别
         self.assertTrue(data["features"]["sim"])
         self.assertTrue(data["features"]["commands"])
         self.assertFalse(data["features"]["memory_edit"])
@@ -116,7 +116,7 @@ class ExternalPanelTest(unittest.TestCase):
             pass
         (cls.runtime / "panel_profile.json").write_text(
             json.dumps({
-                "profile": {"her_name": "外部她"},
+                "profile": {"her_name": "外部角色"},
                 "features": {"memory": True, "memory_edit": False, "sim": False, "commands": True},
             }, ensure_ascii=False),
             encoding="utf-8",
@@ -150,7 +150,7 @@ class ExternalPanelTest(unittest.TestCase):
     def test_external_profile_and_runtime(self):
         with urllib.request.urlopen("http://127.0.0.1:%d/api/all" % self.port, timeout=5) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-        self.assertEqual(data["profile"]["her_name"], "外部她")
+        self.assertEqual(data["profile"]["her_name"], "外部角色")
         self.assertTrue((self.runtime / "panel_logs" / "panel.log").exists())
         self.assertFalse((self.state / "panel_cache").exists())
         self.assertFalse((self.state / "panel_logs").exists())

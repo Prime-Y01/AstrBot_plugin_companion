@@ -24,6 +24,7 @@ from astrbot.api.event import AstrMessageEvent, filter
 from astrbot.api.star import Context, Star, StarTools
 
 from .engine import heartbeat_start, on_message as engine_on_message, seed
+from .engine import template as persona_templates
 from .engine.paths import (
     ENV_DATA_DIR,
     ENV_EXTERNAL_DATA_DIR,
@@ -68,11 +69,29 @@ class CompanionPlugin(Star):
             base=default_plugin_dir,
         )
 
+        # Persona templates: user copy wins, packaged defaults are the fallback.
+        # Nothing about name/gender/age is hard-coded here.
+        pkg_persona = Path(__file__).resolve().parent / "templates" / "persona"
+        user_persona = self.plugin_dir / "persona"
+        self.persona_dir = (
+            user_persona if (user_persona / "example.json").is_file() else pkg_persona
+        )
+        self.templates = persona_templates.load(self.persona_dir)
+        if self.templates.get("_warnings"):
+            logger.warning(
+                "[companion] persona template issues: %s",
+                "; ".join(self.templates["_warnings"]),
+            )
+        self.pronoun = persona_templates.pronoun(self.templates)
+
         self.profile = {
-            "her_name": str(self.cfg.get("her_name") or "她")[:40],
+            # key stays "her_name" for panel compatibility; the value comes from
+            # persona_name / her_name (legacy) / template, in that order.
+            "her_name": persona_templates.resolve_name(self.cfg, self.templates),
             "owner_name": str(self.cfg.get("owner_name") or "你")[:40],
             "title": str(self.cfg.get("title") or "予其真实")[:40],
             "subtitle": "COMPANION · STATE",
+            "pronoun": self.pronoun,
         }
         raw_owner_ids = str(self.cfg.get("owner_ids") or "")
         self.owner_ids = {
@@ -91,7 +110,7 @@ class CompanionPlugin(Star):
         self._thread = None
         self._panel = None
         self._panel_log = None
-        self.port = int(self.cfg.get("port") or 8765)
+        self.port = int(self.cfg.get("port") or 8766)
 
         source_mode = str(self.cfg.get("source_mode") or "plugin").strip().lower()
         external_dir = resolve_path(
@@ -113,6 +132,13 @@ class CompanionPlugin(Star):
         if not self.external:
             self.state_dir = plugin_state_dir
 
+        # 每个模块都可以单独关掉：关掉就不加载、不注册、不判定。
+        self.modules = {
+            name: bool(self.cfg.get(f"{name}_enabled", True))
+            for name in ("emotion", "body", "relation", "hobbies", "growth", "panel")
+        }
+        self.modules["proactive"] = bool(self.cfg.get("proactive_enabled", True))
+
         self.features = {
             "memory": bool(self.cfg.get("memory_enabled", True)),
             "memory_edit": False,
@@ -121,6 +147,12 @@ class CompanionPlugin(Star):
                 and (Path(__file__).resolve().parent / "sim" / "sim_her.py").is_file()
             ),
             "commands": True,
+            "emotion": self.modules["emotion"],
+            "growth": self.modules["growth"],
+            "body": self.modules["body"],
+            "hobbies": self.modules["hobbies"],
+            "proactive": self.modules["proactive"],
+            "panel": self.modules["panel"],
         }
         self.store = Store(self.state_dir)
         self.plugin_store = Store(self.plugin_dir)
@@ -129,7 +161,8 @@ class CompanionPlugin(Star):
             self.features["sim"] = False
         else:
             demo = bool(self.cfg.get("demo_mode", True))
-            seed(self.state_dir, demo=demo, profile=self.profile, features=self.features)
+            seed(self.state_dir, demo=demo, profile=self.profile,
+                 features=self.features, templates=self.templates)
         self.plugin_store.write("panel_profile.json", {
             "profile": self.profile,
             "features": self.features,
@@ -138,12 +171,17 @@ class CompanionPlugin(Star):
         if not self.enabled:
             logger.info("[companion] disabled by config")
             return
-        self._start_panel()
+        if self.modules["panel"]:
+            self._start_panel()
+        else:
+            logger.info("[companion] panel disabled by config")
         if not self.external:
             interval = max(10, int(self.cfg.get("heartbeat_seconds") or 60))
             self._thread, self._stop = heartbeat_start(
                 self.store,
                 interval=interval,
+                templates=self.templates,
+                modules=self.modules,
                 on_error=lambda exc: logger.warning("[companion] heartbeat: %s", exc),
                 lock=self._engine_lock,
             )
@@ -241,8 +279,10 @@ class CompanionPlugin(Star):
                     is_owner=is_owner,
                     now=time.time(),
                     remember=self.chat_memory,
-                    growth=self.chat_growth,
+                    growth=self.chat_growth and self.modules["growth"],
+                    modules=self.modules,
                     memory_interval=self.chat_memory_interval,
+                    templates=self.templates,
                 )
             if result.get("memory"):
                 logger.debug("[companion] chat memory +1")
@@ -255,6 +295,9 @@ class CompanionPlugin(Star):
         if not event.is_admin():
             yield event.plain_result("面板只给主人看。")
             return
+        if not self.modules["panel"]:
+            yield event.plain_result("面板已关闭（panel_enabled=false）；改配置后重启插件。")
+            return
         if self._panel is None or self._panel.poll() is not None:
             yield event.plain_result("面板没起来；看 plugin_data 里的 panel_logs/panel.out。")
             return
@@ -265,19 +308,22 @@ class CompanionPlugin(Star):
 
     @filter.command("状态")
     async def state_cmd(self, event: AstrMessageEvent):
-        """查看她此刻的状态（仅主人）。"""
+        """查看角色此刻的状态（仅主人）。"""
         if not event.is_admin():
             yield event.plain_result("这个只给主人看。")
             return
         state = self.store.read("rhythm/state.json", {}) or {}
         activity = state.get("activity") or {}
         mood = self.store.read("mood.json", {}) or {}
+        disabled = [name for name, on in self.modules.items() if not on]
         yield event.plain_result(
-            "她此刻：%s\n心情：%s\n模式：%s"
+            "%s此刻：%s\n心情：%s\n模式：%s\n模块：%s"
             % (
+                self.pronoun,
                 activity.get("label") or "——",
                 round(float(mood.get("value") or 0.62) * 100),
                 "外部只读" if self.external else "插件引擎",
+                "全开" if not disabled else "关闭 " + "/".join(disabled),
             )
         )
 

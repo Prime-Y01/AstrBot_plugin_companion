@@ -11,10 +11,11 @@ from .store import Store
 
 DEFAULT_PROFILE = {
     "profile": {
-        "her_name": "她",
+        "her_name": "TA",
         "owner_name": "你",
         "title": "予其真实",
         "subtitle": "COMPANION · STATE",
+        "pronoun": "TA",
     },
     "features": {
         "memory": True,
@@ -130,7 +131,7 @@ def _wardrobe_for(activity):
         "current": {
             "occasion": occasion,
             "outer": outer,
-            "inner": "裸色无痕",
+            "inner": "肤色无痕",
             "accessories": ["细项链"] if occasion == "out" else [],
         },
         "clothes_home": "浅灰家居服 + 米色开衫",
@@ -266,7 +267,24 @@ def _seed_life(store, now, demo):
     store.write_if_missing("her_life.json", data)
 
 
-def _seed_demo_state(store, now):
+def _cycle_fields(templates, now):
+    """Cycle fields for the seed, honouring the template.
+
+    Args:
+        templates: Loaded templates.
+        now: Current timestamp.
+
+    Returns:
+        Dict with start/length/day/phase when the module is on, else empty.
+    """
+    spec = ((templates or {}).get("body") or {}).get("cycle") or {}
+    if not spec.get("enabled"):
+        return {"day": 0, "phase": ""}
+    length = int(spec.get("length_days") or 28)
+    return {"start": int(now), "length": length, "day": 1, "phase": "active"}
+
+
+def _seed_demo_state(store, now, templates=None):
     activity = _activity(now, True)
     place = _room_for(activity)
     history = []
@@ -280,12 +298,10 @@ def _seed_demo_state(store, now):
     }
     store.write_if_missing("rhythm/state.json", state)
     store.write_if_missing("rhythm/body.json", {
-        "phase": "follicular",
-        "day": 8,
+        **_cycle_fields(templates, now),
         "period": 5,
-        "start": int(now) - 8 * 86400,
-        "length": 28,
-        "energy": 0.72,
+        "energy": round(float(((templates or {}).get("body", {})
+                                .get("energy", {}) or {}).get("start", 0.72) or 0.72), 3),
         "pain": 0.08,
         "libido": 0.35,
     })
@@ -303,7 +319,7 @@ def _seed_demo_state(store, now):
     })
 
 
-def _seed_empty_state(store, now):
+def _seed_empty_state(store, now, templates=None):
     activity = _activity(now, False)
     place = _room_for(activity)
     store.write_if_missing("rhythm/state.json", {
@@ -313,12 +329,10 @@ def _seed_empty_state(store, now):
         "updated_at": int(now),
     })
     store.write_if_missing("rhythm/body.json", {
-        "phase": "follicular",
-        "day": 8,
+        **_cycle_fields(templates, now),
         "period": 5,
-        "start": int(now) - 8 * 86400,
-        "length": 28,
-        "energy": 0.70,
+        "energy": round(float(((templates or {}).get("body", {})
+                                .get("energy", {}) or {}).get("start", 0.70) or 0.70), 3),
         "pain": 0.10,
         "libido": 0.30,
     })
@@ -336,7 +350,7 @@ def _seed_empty_state(store, now):
     })
 
 
-def seed(data_dir, demo=True, now=None, profile=None, features=None):
+def seed(data_dir, demo=True, now=None, profile=None, features=None, templates=None):
     """Create missing files only; safe to call on every plugin start."""
     store = Store(data_dir)
     now = time.time() if now is None else float(now)
@@ -351,9 +365,9 @@ def seed(data_dir, demo=True, now=None, profile=None, features=None):
     store.write_if_missing("panel_profile.json", profile_payload)
 
     if demo:
-        _seed_demo_state(store, now)
+        _seed_demo_state(store, now, templates)
     else:
-        _seed_empty_state(store, now)
+        _seed_empty_state(store, now, templates)
     _seed_emotion(store, now, demo)
     _seed_life(store, now, demo)
     _seed_memories(store, now, demo)

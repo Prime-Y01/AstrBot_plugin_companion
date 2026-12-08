@@ -4,6 +4,68 @@
     "type": "bool",
     "default": true
   },
+  "emotion_enabled": {
+    "description": "情绪模块（情绪衰减/触发/哄）",
+    "hint": "关掉后不加载情绪、心跳跳过、面板不显示情绪卡；默认开，可单独关闭。",
+    "type": "bool",
+    "default": true
+  },
+  "body_enabled": {
+    "description": "身体模块（体力/周期/生病）",
+    "hint": "关掉后体力不再变化、面板不显示体力细节；默认开，可单独关闭。",
+    "type": "bool",
+    "default": true
+  },
+  "relation_enabled": {
+    "description": "关系模块（承诺/失约/别扭）",
+    "hint": "关掉后不记承诺、不判失约；默认开，可单独关闭。",
+    "type": "bool",
+    "default": true
+  },
+  "hobbies_enabled": {
+    "description": "爱好模块（长期项目推进）",
+    "hint": "关掉后不推进项目、不记连续天数；默认开，可单独关闭。",
+    "type": "bool",
+    "default": true
+  },
+  "growth_enabled": {
+    "description": "成长模块（第一次里程碑）",
+    "hint": "关掉后不再识别新的第一次；默认开，可单独关闭。",
+    "type": "bool",
+    "default": true
+  },
+  "proactive_enabled": {
+    "description": "主动消息模块（只判定不发送）",
+    "hint": "关掉后引擎不做任何主动判定；默认开，可单独关闭。",
+    "type": "bool",
+    "default": true
+  },
+  "panel_enabled": {
+    "description": "状态面板（本地 HTTP 页）",
+    "hint": "关掉后不启动面板、/面板 命令不可用；默认开，可单独关闭。",
+    "type": "bool",
+    "default": true
+  },
+  "memory_backend": {
+    "description": "记忆后端：none = 不接（默认），http = 调外部记忆服务",
+    "hint": "选 http 时填 memory_url；失败只会返回空，不影响回话。",
+    "type": "string",
+    "default": "none",
+    "options": [
+      "none",
+      "http"
+    ]
+  },
+  "memory_url": {
+    "description": "记忆服务地址（如 http://127.0.0.1:8790）",
+    "type": "string",
+    "default": ""
+  },
+  "memory_timeout": {
+    "description": "记忆服务超时（秒）",
+    "type": "int",
+    "default": 3
+  },
   "demo_mode": {
     "description": "首次启动写入示例数据（关掉则从空白状态开始）",
     "hint": "示例数据只写一次；要重置请先备份/删除插件数据目录。",
@@ -11,14 +73,21 @@
     "default": true
   },
   "port": {
-    "description": "面板端口（只监听 127.0.0.1）",
+    "description": "面板端口（只监听 127.0.0.1；开源默认 8766）",
     "type": "int",
-    "default": 8765
+    "default": 8766
+  },
+  "persona_name": {
+    "description": "角色的名字（面板标题与状态里显示）",
+    "hint": "留空则读 templates/persona/example.json 里的 name。改这里会覆盖模板。",
+    "type": "string",
+    "default": ""
   },
   "her_name": {
-    "description": "面板上她的名字",
+    "description": "（旧键，已弃用）角色的名字",
+    "hint": "保留只为兼容老配置。请改用上面的 persona_name；两者都填时 persona_name 优先。",
     "type": "string",
-    "default": "她"
+    "default": ""
   },
   "owner_name": {
     "description": "面板上主人的称呼",

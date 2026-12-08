@@ -71,7 +71,7 @@ def _store(base: Path) -> Store:
 
 
 def _profile():
-    return {"her_name": "示例她", "owner_name": "示例主人"}
+    return {"her_name": "示例角色", "owner_name": "示例主人"}
 
 
 def _place(args):
@@ -125,7 +125,7 @@ def run_full(store: Store, args):
     body = store.read("rhythm/body.json", {}) or {}
     activity = rhythm.get("activity") if isinstance(rhythm.get("activity"), dict) else {}
 
-    check("profile_seeded", profile.get("profile", {}).get("her_name") == "示例她", "profile")
+    check("profile_seeded", profile.get("profile", {}).get("her_name") == "示例角色", "profile")
     check("now_seeded", bool(now_data.get("place")), "place")
     check("activity_seeded", bool(activity.get("id")), str(activity.get("id") or ""))
     check("mood_seeded", 0.0 <= float(mood.get("value") or 0) <= 1.0, "mood")

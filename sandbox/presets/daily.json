@@ -1,0 +1,25 @@
+{
+  "name": "daily",
+  "description": "日常一天：起床 → 工作 → 晚饭 → 睡",
+  "profile": {
+    "start": "2026-11-10T07:30",
+    "seed": 20261110,
+    "state": {
+      "activity": "eat",
+      "energy": 0.65,
+      "cycle_day": 12,
+      "desire": 0.32,
+      "mood": 0.68,
+      "with_owner": true,
+      "location": "home"
+    }
+  },
+  "timeline": [
+    {"at": "+1h", "set": {"activity": "work", "with_owner": false}},
+    {"at": "+9h", "say": "我回来了", "expect": "情绪变好"},
+    {"at": "+9h5m", "set": {"activity": "eat", "with_owner": true}},
+    {"at": "+10h", "say": "晚饭想吃什么？", "expect": "平稳"},
+    {"at": "+14h", "set": {"activity": "sleep", "mood": 0.62}}
+  ],
+  "observe": ["activity", "emotion", "mood", "memory_count"]
+}

@@ -10,17 +10,18 @@ from .store import Store
 from .tick import tick
 
 
-def run(store: Store, interval=60, stop_event=None, on_error=None, lock=None):
+def run(store: Store, interval=60, stop_event=None, on_error=None, lock=None,
+        templates=None, modules=None):
     stop_event = stop_event or threading.Event()
     interval = max(5, int(interval))
     while not stop_event.is_set():
         try:
             if lock is not None:
                 with lock:
-                    tick(store)
+                    tick(store, templates=templates, modules=modules)
                     consume(store)
             else:
-                tick(store)
+                tick(store, templates=templates, modules=modules)
                 consume(store)
         except Exception as exc:  # noqa: BLE001
             if on_error:
@@ -31,11 +32,12 @@ def run(store: Store, interval=60, stop_event=None, on_error=None, lock=None):
         stop_event.wait(interval)
 
 
-def start(store: Store, interval=60, on_error=None, lock=None):
+def start(store: Store, interval=60, on_error=None, lock=None, templates=None,
+          modules=None):
     stop_event = threading.Event()
     thread = threading.Thread(
         target=run,
-        args=(store, interval, stop_event, on_error, lock),
+        args=(store, interval, stop_event, on_error, lock, templates, modules),
         name="companion-heartbeat",
         daemon=True,
     )

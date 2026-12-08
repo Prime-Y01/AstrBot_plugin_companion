@@ -1,0 +1,24 @@
+{
+  "name": "quarrel",
+  "description": "吵架冷战：说重话 → 不道歉 → 第二天",
+  "profile": {
+    "start": "2026-11-10T21:30",
+    "seed": 20261112,
+    "state": {
+      "activity": "watch",
+      "energy": 0.45,
+      "cycle_day": 18,
+      "desire": 0.3,
+      "mood": 0.35,
+      "with_owner": true,
+      "location": "home"
+    }
+  },
+  "timeline": [
+    {"at": "+0m", "say": "你怎么又这样，我真生气", "expect": "情绪变差"},
+    {"at": "+10m", "say": "别理我", "expect": "情绪变差"},
+    {"at": "+12h", "say": "我上班了", "expect": "平稳"},
+    {"at": "+23h", "say": "我回来了", "expect": "情绪变好"}
+  ],
+  "observe": ["activity", "emotion", "mood", "memory_count"]
+}

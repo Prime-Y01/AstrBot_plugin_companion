@@ -1,0 +1,24 @@
+{
+  "name": "reunion",
+  "description": "久别重逢：两周不在，回来那一下",
+  "profile": {
+    "start": "2026-11-24T19:00",
+    "seed": 20261124,
+    "state": {
+      "activity": "watch",
+      "energy": 0.55,
+      "cycle_day": 10,
+      "desire": 0.7,
+      "mood": 0.45,
+      "with_owner": false,
+      "location": "home"
+    }
+  },
+  "timeline": [
+    {"at": "+0m", "say": "我回来了", "expect": "情绪变好"},
+    {"at": "+5m", "set": {"activity": "eat", "desire": 0.8, "mood": 0.7, "with_owner": true}},
+    {"at": "+10m", "say": "过来抱抱", "expect": "情绪变好"},
+    {"at": "+30m", "say": "这次不走了", "expect": "平稳"}
+  ],
+  "observe": ["activity", "desire", "emotion", "mood", "with_owner"]
+}
