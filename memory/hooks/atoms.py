@@ -16,6 +16,10 @@ from pathlib import Path
 
 
 _SOURCE = "after_chat"
+# Hurt/argument memories: demoted on neutral messages, kept when asked about.
+_CONFLICT = re.compile(
+    r"(吵架|别扭|委屈|冷战|生气|不理我|心里有点堵|难受|哭了|失望|失约|食言|隔了很久才)"
+)
 # Question scaffolding and fillers: matching on these alone must not inject a
 # memory ("今天天气怎么样" should not pull in an unrelated fact).
 _STOP = {
@@ -196,6 +200,10 @@ class AtomStore:
                     freshness = 0 if seen is None else 1 / (1 + max(0, now - seen) / (30 * 86400))
                     weight = 0.5 if importance is None else max(0, min(1, importance))
                     score = coverage * (0.8 + 0.1 * freshness + 0.1 * weight)
+                    # Old arguments and hurt should not surface on a neutral
+                    # hello; demote them unless the message itself is about that.
+                    if _CONFLICT.search(text):
+                        score *= 1.25 if _CONFLICT.search(query) else 0.45
                     if not score >= min_score:
                         continue
                     candidates[atom_id] = (score, shared, {
@@ -207,12 +215,23 @@ class AtomStore:
         remaining = int(660 - 1000 * (time.monotonic() - started))
         if self.semantic is None or remaining <= 0:
             return lexical
+        threshold = max(self.semantic_min_score, min_score)
+        if _CONFLICT.search(query):
+            # When he asks about an old hurt, accept weaker matches so the
+            # memory can actually answer instead of staying buried.
+            threshold = min(threshold, 0.5)
         try:
-            semantic = self.semantic.search(query, limit=limit, min_score=max(self.semantic_min_score, min_score), timeout_ms=remaining)
+            semantic = self.semantic.search(query, limit=limit, min_score=threshold, timeout_ms=remaining)
         except Exception:
             return lexical
         seen = {row["id"] for row in semantic}
-        return (semantic + [row for row in lexical if row["id"] not in seen])[:limit]
+        merged = semantic + [row for row in lexical if row["id"] not in seen]
+        if _CONFLICT.search(query):
+            # Asked about the row: surface the hurt memories first.
+            merged.sort(key=lambda row: 0 if _CONFLICT.search(str(row.get("text") or "")) else 1)
+        else:
+            merged = [row for row in merged if not _CONFLICT.search(str(row.get("text") or ""))]
+        return merged[:limit]
 
     def remember(self, text: str, window_key: str, stamp: float) -> int | None:
         """Atomically add a fact and its index entry once per source window."""
