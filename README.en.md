@@ -1,4 +1,4 @@
-# Companion · 予其真实
+# Companion · 予其真实 — companion state engine
 
 A self-hosted **state panel** and a light **state engine** for an AstrBot companion.
 She keeps a day of her own: what she is doing right now, how tired she is, what she
