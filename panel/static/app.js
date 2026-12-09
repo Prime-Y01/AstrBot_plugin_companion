@@ -1,4 +1,4 @@
-/* 予其真实 · P1 前端（无依赖、无 CDN）
+/* 她的大脑 · P1 前端（无依赖、无 CDN）
    只读：这里没有一处写接口；所有交互都留在本页。 */
 (function () {
   "use strict";
@@ -13,14 +13,12 @@
   var CHART_GEOM = null;
   var EMO = [];
   var MASK = true;
-  var FEATURES = {};
-  var PRONOUN = "TA";
   var MEM_OPEN_ID = null;
   var MEM_VIEW = false;
   var SIM_VIEW = false;
-  var SIM_SCENARIO = null;
-  var CMD_VIEW = false;
   var SANDBOX_VIEW = false;
+  var CMD_VIEW = false;
+  var PRO_VIEW = false;
 
   try {
     var params = new URLSearchParams(window.location.search);
@@ -30,9 +28,9 @@
     else if (window.localStorage.getItem("brainMask") === "0") MASK = false;
     MEM_VIEW = params.get("view") === "memory";
     SIM_VIEW = params.get("view") === "sim";
-    SIM_SCENARIO = params.get("scenario");
-    CMD_VIEW = params.get("view") === "cmd";
     SANDBOX_VIEW = params.get("view") === "sandbox";
+    CMD_VIEW = params.get("view") === "cmd";
+    PRO_VIEW = params.get("view") === "proactive";
     MEM_OPEN_ID = params.get("open");
   } catch (e) { /* 本地存储不可用就按默认上镜模式 */ }
 
@@ -72,29 +70,25 @@
   }
 
   /* ---------------- 渲染 ---------------- */
-  function applyProfile(data) {
-    /* 页脚显示真实端口：面板可能因为端口被占用往后找，不能写死 */
-    var footHost = $("#foot-host");
-    if (footHost) footHost.textContent = location.host;
-    var profile = (data && data.profile) || {};
-    var features = (data && data.features) || {};
-    FEATURES = features;
-    PRONOUN = profile.pronoun || "TA";
-    setText("her-name", profile.her_name || "TA");
-    setText("brand-title", profile.title || "予其真实");
-    setText("brand-sub", profile.subtitle || "COMPANION · STATE");
-    document.title = (profile.her_name || "TA") + " · " + (profile.title || "予其真实");
-    [["open-sim", "sim"], ["open-memory", "memory"], ["open-command", "commands"]].forEach(function (pair) {
-      var el = $("#" + pair[0]);
-      if (el) el.style.display = features[pair[1]] === false ? "none" : "";
-    });
-    /* 模块关掉时整卡隐藏（v0.6 模块开关） */
-    [["card-emotions", "emotion"], ["card-growth", "growth"]].forEach(function (pair) {
-      var el = $("#" + pair[0]);
-      if (el) el.style.display = features[pair[1]] === false ? "none" : "";
-    });
-    var actions = $("#mem-actions");
-    if (actions) actions.style.display = features.memory_edit ? "" : "none";
+  function applyProactive(data) {
+    var info = (data && data.proactive) || {};
+    var link = $("#open-proactive");
+    var hint = $("#proactive-hint");
+    if (!link || !hint) return;
+    var running = !!info.running;
+    link.classList.toggle("off", !running);
+    var proLive = $("#pro-live");
+    if (proLive) proLive.textContent = running ? "8766 在线" : "8766 未启动";
+    if (running) {
+      hint.classList.remove("show");
+      hint.textContent = "";
+      link.title = "主动消息面板（内嵌 8766 已启动）";
+    } else {
+      var start = info.start || "D:\\DSH\\AstrBot\\AstrBot-4.29.3\\data\\plugins\\astrbot_plugin_proactive\\webui\\start_webui.ps1";
+      hint.textContent = "主动消息面板未启动：运行 " + start;
+      hint.classList.add("show");
+      link.title = "主动消息面板未启动；运行 " + start;
+    }
   }
 
   function render(data) {
@@ -103,10 +97,9 @@
     CLIENT_AT = Date.now();
     LAST_OK = Date.now();
 
-    applyProfile(data);
+    applyProactive(data);
     renderClock(true);
     renderNow(data.state);
-    renderToday(data.today);
     renderEmotions(data.emotions);
     renderGrowth(data.growth);
     renderFoot(data);
@@ -126,12 +119,12 @@
   }
 
   function updateMaskUI() {
-    var btn = $("#maskel-toggle");
+    var btn = $("#mask-toggle");
     if (btn) btn.setAttribute("aria-pressed", MASK ? "true" : "false");
     var memBtn = $("#memory-mask");
     if (memBtn) memBtn.setAttribute("aria-pressed", MASK ? "true" : "false");
-    setText("maskel-label", MASK ? "上镜模式" : "完整模式");
-    setText("memory-maskel-label", MASK ? "上镜模式" : "完整模式");
+    setText("mask-label", MASK ? "上镜模式" : "完整模式");
+    setText("memory-mask-label", MASK ? "上镜模式" : "完整模式");
     setText("life-foot-note", MASK ? "上镜模式已遮" : "本机完整可见");
     document.body.classList.toggle("is-masked", MASK);
   }
@@ -157,7 +150,14 @@
     setText("activity-sub", sub.join(" · "));
 
     var glyph = (act.display || act.label || "·").charAt(0);
-    if ((act.with_owner && act.id === "intimacy") || (act.with_owner && ["sit","lie","cuddle","chat_together","hug","lean","hand","together_idle"].indexOf(act.id) >= 0)) { glyph = "你"; }
+    // 只有"他真在旁边"才显示"你"；一个人躺着就该显示"躺"
+    if (
+      act.with_owner &&
+      act.id === "intimacy" ||
+      (act.with_owner && ["sit", "lie", "cuddle", "chat_together", "hug", "lean", "hand", "together_idle"].indexOf(act.id) >= 0)
+    ) {
+      glyph = "你";
+    }
     setText("orb-glyph", glyph);
     var orb = $("#orb");
     if (orb) {
@@ -174,7 +174,7 @@
 
     var narrative = $("#narrative");
     if (narrative) {
-      var lines = state.narrative && state.narrative.length ? state.narrative : [PRONOUN + "正在过自己的日子。"];
+      var lines = state.narrative && state.narrative.length ? state.narrative : ["她正在过自己的日子。"];
       narrative.innerHTML = lines.map(function (line) { return "<span>" + esc(line) + "</span>"; }).join("<br>");
     }
 
@@ -190,12 +190,12 @@
     var list = $("#life-list");
     if (MASK) {
       list.innerHTML = '<div class="life-mask">' +
-        '<div class="maskel-line w1"></div><div class="maskel-line w2"></div><div class="maskel-line w3"></div>' +
-        '<div class="maskel-tag">上镜模式 · 已遮</div></div>';
+        '<div class="mask-line w1"></div><div class="mask-line w2"></div><div class="mask-line w3"></div>' +
+        '<div class="mask-tag">上镜模式 · 已遮</div></div>';
       return;
     }
     if (!life || !life.available || !life.events || !life.events.length) {
-      list.innerHTML = '<div class="life-mask"><div class="maskel-tag">今天还没有记录</div></div>';
+      list.innerHTML = '<div class="life-mask"><div class="mask-tag">今天还没有记录</div></div>';
       return;
     }
     var html = life.events.map(function (item) {
@@ -205,45 +205,6 @@
       html += '<div class="life-discovery" title="' + esc(life.discovery) + '"><b>发现</b>' + esc(life.discovery) + "</div>";
     }
     list.innerHTML = html;
-  }
-
-  /* 今天：一行摘要；空就整卡隐藏，不占位。最近 5 条可展开（默认收起）。 */
-  function renderToday(today) {
-    if (typeof MASK !== 'undefined' && MASK) { var _tb = document.querySelector('.today-line'); if (_tb) _tb.hidden = true; return; }
-
-    var box = $("#card-today-line");
-    if (!box) return;
-    var line = today && today.line ? String(today.line) : "";
-    if (!line) {
-      box.hidden = true;
-      return;
-    }
-    box.hidden = false;
-    var body = $("#today-line-text");
-    if (body) {
-      body.textContent = line;
-      body.title = line;
-    }
-    var list = $("#today-line-items");
-    var toggle = $("#today-line-toggle");
-    if (!list || !toggle) return;
-    var rows = (today && today.items) || [];
-    if (!rows.length) {
-      list.innerHTML = "";
-      list.hidden = true;
-      toggle.hidden = true;
-      toggle.textContent = "展开";
-      toggle.setAttribute("aria-expanded", "false");
-      return;
-    }
-    list.innerHTML = rows.slice(0, 5).map(function (row) {
-      var when = row.time ? '<span class="t">' + esc(row.time) + "</span>" : "";
-      return '<div class="today-line-item" title="' + esc(row.text || "") + '">' +
-        when + '<span class="x">' + esc(row.text || "") + "</span></div>";
-    }).join("");
-    toggle.hidden = false;
-    toggle.textContent = list.hidden ? "展开" : "收起";
-    toggle.setAttribute("aria-expanded", list.hidden ? "false" : "true");
   }
 
   function renderDay(day, act) {
@@ -284,6 +245,20 @@
     setWidth("mood-bar", mood.available ? mood.percent : 0);
     setText("mood-sub", mood.available ? mood.text : " ");
 
+    var desireMeter = $("#meter-desire");
+    var desireLabel = $("#desire-label");
+    if (MASK) {
+      if (desireLabel) desireLabel.textContent = "私密";
+      setText("desire-val", "已遮");
+      setWidth("desire-bar", 0);
+      if (desireMeter) desireMeter.classList.add("masked");
+    } else {
+      if (desireLabel) desireLabel.textContent = "欲望";
+      setText("desire-val", body.libido_percent == null ? "——" : body.libido_percent + "%");
+      setWidth("desire-bar", body.libido_percent == null ? 0 : body.libido_percent);
+      if (desireMeter) desireMeter.classList.remove("masked");
+    }
+
     setText("growth-val", growth.count == null ? "——" : growth.count + " 条");
     var dots = "";
     var total = growth.count == null ? 0 : Math.min(5, growth.count);
@@ -291,6 +266,32 @@
     $("#growth-dots").innerHTML = dots;
     var note = growth.count == null ? "暂无" : "";
     setText("growth-note", note);
+
+    // 睡眠一行：只有正在睡（后端 body.sleep 非空）时才出现
+    var sleep = body.sleep || null;
+    var sleepLine = $("#sleep-line");
+    if (sleepLine) {
+      if (sleep && sleep.label) {
+        setText("sleep-val", sleep.label);
+        sleepLine.style.display = "flex";
+      } else {
+        setText("sleep-val", "");
+        sleepLine.style.display = "none";
+      }
+    }
+
+    // 亲密一行：只有正在自己解决（后端 body.solo.active）时才出现，结束即消失
+    var solo = body.solo || null;
+    var soloLine = $("#solo-line");
+    if (soloLine) {
+      if (solo && solo.active) {
+        setText("solo-val", "自己在弄 · 还剩 " + (solo.minutes_left || 0) + " 分钟");
+        soloLine.style.display = "flex";
+      } else {
+        setText("solo-val", "");
+        soloLine.style.display = "none";
+      }
+    }
   }
 
   function renderEmotions(emo) {
@@ -302,32 +303,46 @@
     $("#emo-row").innerHTML = (emo.emotions || []).map(function (item) {
       var cur = item.current || {};
       var peak = Math.round((item.peak || 0) * 100);
-      var hot = item.name === hotName && (cur.value || 0) > 0.02;
-      return '<div class="emo' + (hot ? " hot" : "") + '" style="--c:' + item.color + '">' +
-        '<div class="emo-head"><span class="emo-name">' + esc(item.name) + '</span>' +
+      var isUnder = !!cur.under;
+      var hot = !isUnder && item.name === hotName && (cur.value || 0) > 0.02;
+      return '<div class="emo' + (hot ? " hot" : "") + (isUnder ? " under" : "") +
+        '" style="--c:' + item.color + '">' +
+        '<div class="emo-head"><span class="emo-name">' + esc(item.name) +
+        (isUnder ? '<span class="emo-badge">底色</span>' : "") + '</span>' +
         '<span class="emo-peak" title="24 小时内到过的最高值">今日最高 ' + peak + '%</span></div>' +
         '<div class="emo-val">' + Math.round(cur.percent || 0) + '<small>%</small></div>' +
         '<div class="emo-bar"><i style="width:' + Math.round(cur.percent || 0) + '%"></i></div>' +
+        (isUnder && cur.label ? '<div class="emo-under-note">' + esc(cur.label) + '</div>' : "") +
         "</div>";
     }).join("");
 
     var events = emo.events || [];
     $("#chart-empty").classList.toggle("show", events.length === 0);
 
-    var topNow = { name: "", percent: 0 };
+    var topNow = { name: "", percent: 0, under: false, label: "" };
     var bestVal = -1;
     (emo.emotions || []).forEach(function (item) {
       var cur = item.current || {};
       if ((cur.value || 0) > bestVal) {
         bestVal = cur.value || 0;
-        topNow = { name: item.name, percent: Math.round(cur.percent || 0) };
+        topNow = {
+          name: item.name,
+          percent: Math.round(cur.percent || 0),
+          under: !!cur.under,
+          label: cur.label || "",
+        };
       }
     });
     var nowLine = $("#emo-now");
     if (nowLine) {
-      nowLine.innerHTML = topNow.percent > 2
-        ? "此刻 · <b>" + esc(topNow.name) + " " + topNow.percent + "%</b>"
-        : "此刻 · <b>平静</b>，情绪都淡下去了";
+      if (topNow.under && topNow.percent > 0) {
+        nowLine.innerHTML = "此刻 · 底色 <b>" + esc(topNow.name) + " " + topNow.percent + "%</b>" +
+          (topNow.label ? " · " + esc(topNow.label) : "");
+      } else {
+        nowLine.innerHTML = topNow.percent > 2
+          ? "此刻 · <b>" + esc(topNow.name) + " " + topNow.percent + "%</b>"
+          : "此刻 · <b>平静</b>，情绪都淡下去了";
+      }
     }
 
     renderEventStrip(events);
@@ -337,7 +352,7 @@
   function renderEventStrip(events) {
     var box = $("#events");
     if (!events.length) {
-      box.innerHTML = '<div class="ev-empty">过去 24 小时，' + PRONOUN + '没什么情绪起伏。</div>';
+      box.innerHTML = '<div class="ev-empty">过去 24 小时，她没什么情绪起伏。</div>';
       return;
     }
     var colors = {};
@@ -376,7 +391,7 @@
 
     var foot = $("#growth-foot");
     if (!growth.available) {
-      foot.textContent = growth.error || "成长库暂时读不到（面板只读副本，不影响角色）。";
+      foot.textContent = growth.error || "成长库暂时读不到（面板只读副本，不影响她）。";
     } else if (growth.count > 5) {
       foot.textContent = "更早的 " + (growth.count - 5) + " 条记在 growth.db 里；这里只放最近五条。";
     } else if (!items.length) {
@@ -503,6 +518,51 @@
         ctx.fillText(Math.round(v * 100) + "%", P.l - 8, yy);
       }
     });
+
+    // 底色：有真历史（每分钟一个样本）就画真曲线；还没有历史才画一根水平虚线
+    var uSeries = ((EMO.undertone_series || {}).points) || [];
+    var underTop = (EMO.undertone || [])[0];
+    if (uSeries.length > 1) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(80,140,160,.62)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      uSeries.forEach(function (pt, i) {
+        var xx = x(pt.ts);
+        var yy = y(pt.value || 0);
+        if (i === 0) ctx.moveTo(xx, yy);
+        else ctx.lineTo(xx, yy);
+      });
+      ctx.stroke();
+      var uLast = uSeries[uSeries.length - 1];
+      ctx.fillStyle = "rgba(80,140,160,.9)";
+      ctx.textAlign = "left";
+      ctx.fillText(
+        "底色 " + Math.round((uLast.value || 0) * 100) + "%",
+        P.l + 4,
+        y(uLast.value || 0) - 7
+      );
+      ctx.restore();
+    } else if (underTop && (underTop.value || 0) > 0.02) {
+      var uy = y(underTop.value);
+      ctx.save();
+      ctx.setLineDash([2, 6]);
+      ctx.strokeStyle = "rgba(80,140,160,.5)";
+      ctx.beginPath();
+      ctx.moveTo(P.l, uy + 0.5);
+      ctx.lineTo(W - P.r, uy + 0.5);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "rgba(80,140,160,.85)";
+      ctx.textAlign = "left";
+      ctx.fillText(
+        "底色 " + Math.round(underTop.value * 100) + "%" +
+          (underTop.label ? " · " + underTop.label : ""),
+        P.l + 4,
+        uy - 7
+      );
+      ctx.restore();
+    }
 
     var samples = buildSamples(EMO.events || [], from, to);
     var names = EMO.emotions.map(function (item) { return item.name; });
@@ -703,7 +763,6 @@
   }
 
   function loadMemoryCount() {
-    if (FEATURES.memory === false) return;
     fetch("/api/memory/stats", { cache: "no-store" })
       .then(function (res) { return res.json(); })
       .then(function (data) {
@@ -717,7 +776,6 @@
   }
 
   function openMemory() {
-    if (FEATURES.memory === false) return;
     closeCommand();
     $("#memory").classList.add("open");
     $("#memory").setAttribute("aria-hidden", "false");
@@ -845,7 +903,7 @@
       var date = item.date ? item.date.slice(5) + " " + (item.time || "") : "—";
       if (item.time_source === "created") date = "记 " + date;
       var textHtml = MASK
-        ? '<div class="mem-maskel-line w1"></div><div class="mem-maskel-line w2"></div>'
+        ? '<div class="mem-mask-line w1"></div><div class="mem-mask-line w2"></div>'
         : '<div class="mem-row-text">' + esc(item.text) + "</div>";
       var tags = !MASK && item.tags && item.tags.length
         ? '<div class="mem-row-tags">' + item.tags.slice(0, 3).map(function (tag) { return "<span>" + esc(tag) + "</span>"; }).join("") + "</div>"
@@ -1723,6 +1781,49 @@
     canvas.addEventListener("pointercancel", function () { MINI.drag = null; });
   }
 
+  function openProactive(ev) {
+    if (ev) ev.preventDefault();
+    var link = $("#open-proactive");
+    var view = $("#proactive");
+    var frame = $("#proactive-frame");
+    if (!view) return;
+    if (link && link.classList.contains("off")) {
+      var hint = $("#proactive-hint");
+      if (hint) {
+        if (!hint.textContent) {
+          hint.textContent = "主动消息面板未启动：运行 D:\\DSH\\AstrBot\\AstrBot-4.29.3\\data\\plugins\\astrbot_plugin_proactive\\webui\\start_webui.ps1";
+        }
+        hint.classList.add("show");
+      }
+      return;
+    }
+    view.classList.add("on");
+    view.setAttribute("aria-hidden", "false");
+    document.body.classList.add("pro-lock");
+    if (frame && !frame.dataset.loaded) {
+      frame.src = "http://127.0.0.1:8766/?embed=1";
+      frame.dataset.loaded = "1";
+    }
+  }
+
+  function closeProactive() {
+    var view = $("#proactive");
+    if (!view) return;
+    view.classList.remove("on");
+    view.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("pro-lock");
+  }
+
+  function bindProactive() {
+    var link = $("#open-proactive");
+    var close = $("#close-proactive");
+    if (link) link.addEventListener("click", openProactive);
+    if (close) close.addEventListener("click", closeProactive);
+    document.addEventListener("keydown", function (ev) {
+      if (ev.key === "Escape") closeProactive();
+    });
+  }
+
   function bindMemory() {
     $("#open-memory").addEventListener("click", openMemory);
     $("#close-memory").addEventListener("click", closeMemory);
@@ -1809,15 +1910,18 @@
   var SIM_DATA = null;
   var SIM_POLL = null;
   var SIM_META = {
-    full: { label: "引擎自检", safe: true, params: [] },
-    weather_matrix: { label: "天气 × 身体矩阵", safe: true, params: [] },
-    outing_day: { label: "一日出门", safe: true, params: ["place", "weather", "mood", "pain", "energy", "scene"] },
+    full: { label: "全套回归", adult: false, safe: false, params: [] },
+    weather_matrix: { label: "天气 × 身体矩阵", adult: false, safe: false, params: [] },
+    sex_mood_30: { label: "30 种性爱心情", adult: true, safe: false, params: [] },
+    outing_day: { label: "一日出门", adult: false, safe: true, params: ["place", "weather", "mood", "pain", "energy", "scene"] },
     custom_outing: {
-      label: "自定义出门", safe: true,
+      label: "自定义出门", adult: false, safe: true,
       params: ["place_name", "address", "district", "station", "line", "location",
                "route_minutes", "fare", "weather_text", "scene_name",
                "mood", "pain", "energy", "seed"]
-    }
+    },
+    trial_room: { label: "试衣间", adult: true, safe: false, params: ["mood", "pain", "energy", "scene"] },
+    bath_invite: { label: "浴室邀请", adult: true, safe: false, params: ["mood", "pain", "energy"] }
   };
   var SIM_PARAM_IDS = {
     place: "#sim-place",
@@ -1848,7 +1952,7 @@
     });
     sel.innerHTML = ids.map(function (id) {
       var meta = SIM_META[id];
-      var label = meta.label;
+      var label = meta.label + (id === "full" ? "（95 项）" : "");
       return '<option value="' + esc(id) + '">' + esc(label) + "</option>";
     }).join("");
     if (ids.indexOf(current) >= 0) sel.value = current;
@@ -1856,15 +1960,15 @@
     var note = $("#sim-param-note");
     if (note) {
       note.textContent = MASK
-        ? "上镜模式：只开放 outing_day；引擎自检 / 天气矩阵在完整模式。"
-        : "完整模式：3 个模拟场景（引擎自检 / 天气矩阵 / 一日出门），全部只跑示例数据。";
+        ? "上镜模式：只开放 outing_day / 自定义出门；其余场景在完整模式。"
+        : "完整模式：预设 + 自定义出门；成人/非上镜场景不要拍到。";
     }
     updateSimParams();
   }
 
   function updateSimParams() {
     var scenario = $("#sim-scenario").value;
-    var meta = SIM_META[scenario] || { label: scenario, safe: false, params: [] };
+    var meta = SIM_META[scenario] || { label: scenario, adult: false, safe: false, params: [] };
     Object.keys(SIM_PARAM_IDS).forEach(function (key) {
       var el = $(SIM_PARAM_IDS[key]);
       if (!el) return;
@@ -1874,6 +1978,12 @@
     });
     var custom = $("#sim-custom-grid");
     if (custom) custom.style.display = scenario === "custom_outing" ? "" : "none";
+    var adult = $("#sim-adult");
+    if (adult) {
+      var show = !MASK && !meta.safe;
+      adult.classList.toggle("show", show);
+      adult.textContent = meta.adult ? "成人场景 · 不上镜" : "含成人内容 · 不上镜";
+    }
     setText("sim-current", "场景 " + meta.label + " · " + (meta.params.length ? meta.params.join(" / ") : "固定套件"));
   }
 
@@ -1906,7 +2016,7 @@
   }
 
   function simMeta(scenario) {
-    return SIM_META[scenario] || { label: scenario || "—", safe: false, params: [] };
+    return SIM_META[scenario] || { label: scenario || "—", adult: false, safe: false, params: [] };
   }
 
   function simLabel(status) {
@@ -1926,17 +2036,12 @@
   }
 
   function openSim() {
-    if (FEATURES.sim === false) return;
     closeSandbox();
     closeCommand();
     setSimTab("self");
     $("#sim").classList.add("open");
     $("#sim").setAttribute("aria-hidden", "false");
     refreshSimScenarioOptions();
-    if (SIM_SCENARIO && SIM_META[SIM_SCENARIO] && (!MASK || SIM_META[SIM_SCENARIO].safe)) {
-      $("#sim-scenario").value = SIM_SCENARIO;
-      updateSimParams();
-    }
     fetchSimStatus();
   }
 
@@ -2000,7 +2105,7 @@
       setText("sim-time", "—");
       setText("sim-last", "上镜模式 · 已隐藏");
       setText("sim-fact-checks", "—");
-      $("#sim-log").innerHTML = '<div class="ln dim">上镜模式：只显示 outing_day。切到 outing_day，或关掉上镜模式。</div>';
+      $("#sim-log").innerHTML = '<div class="ln dim">上镜模式：成人/非上镜模拟已隐藏。切到 outing_day，或关掉上镜模式。</div>';
       setText("sim-log-note", "上镜模式 · 已隐藏");
       return;
     }
@@ -2188,7 +2293,6 @@
   }
 
   function openSandbox() {
-    if (FEATURES.sandbox === false) return;
     closeSim();
     closeCommand();
     setSimTab("lab");
@@ -2217,7 +2321,7 @@
   }
 
   function fetchSandboxPresets() {
-    fetch("/api/sandbox/presets", { cache: "no-store" })
+    fetch("/api/sandbox/lab/presets", { cache: "no-store" })
       .then(function (res) { return res.json(); })
       .then(function (data) {
         sandboxPresetOptions(data.presets || [], SANDBOX_DATA && SANDBOX_DATA.preset);
@@ -2355,7 +2459,7 @@
 
   function fetchSandboxReport(id) {
     stopSandboxPoll();
-    fetch("/api/sandbox/report/" + encodeURIComponent(id), { cache: "no-store" })
+    fetch("/api/sandbox/lab/report/" + encodeURIComponent(id), { cache: "no-store" })
       .then(function (res) {
         return res.json().then(function (body) { return { ok: res.ok, body: body }; });
       })
@@ -2391,7 +2495,7 @@
     });
     setText("sandbox-pill", "跑实验中");
     setText("sandbox-current", "启动中 · " + preset + " · " + days + " 天");
-    fetch("/api/sandbox/run", {
+    fetch("/api/sandbox/lab/run", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Panel": "1" },
       body: JSON.stringify({ preset: preset, days: Number(days), seed: seed })
@@ -2452,7 +2556,6 @@
   }
 
   function openCommand() {
-    if (FEATURES.commands === false) return;
     $("#cmd-panel").classList.add("open");
     $("#cmd-backdrop").classList.add("open");
     $("#cmd-panel").setAttribute("aria-hidden", "false");
@@ -2498,7 +2601,7 @@
     CMD_DATA = data;
     var current = data.current || {};
     var activity = current.activity || {};
-    var nowText = PRONOUN + "此刻 · " + (activity.label || "—");
+    var nowText = "她此刻 · " + (activity.label || "—");
     if (current.room) nowText += " · " + current.room;
     setText("cmd-now", nowText);
 
@@ -2604,7 +2707,7 @@
 
   function boot() {
     updateMaskUI();
-    var maskBtn = $("#maskel-toggle");
+    var maskBtn = $("#mask-toggle");
     if (maskBtn) {
       maskBtn.addEventListener("click", function () {
         MASK = !MASK;
@@ -2612,18 +2715,9 @@
         applyMask();
       });
     }
-    var todayToggle = $("#today-line-toggle");
-    if (todayToggle) {
-      todayToggle.addEventListener("click", function () {
-        var list = $("#today-line-items");
-        if (!list) return;
-        list.hidden = !list.hidden;
-        todayToggle.textContent = list.hidden ? "展开" : "收起";
-        todayToggle.setAttribute("aria-expanded", list.hidden ? "false" : "true");
-      });
-    }
     if (DATA) render(DATA);
     else load();
+    bindProactive();
     bindMemory();
     bindSim();
     bindSimTabs();
@@ -2632,8 +2726,9 @@
     loadMemoryCount();
     if (MEM_VIEW) setTimeout(openMemory, 120);
     if (SIM_VIEW) setTimeout(openSim, 120);
-    if (CMD_VIEW) setTimeout(openCommand, 120);
     if (SANDBOX_VIEW) setTimeout(openSandbox, 120);
+    if (CMD_VIEW) setTimeout(openCommand, 120);
+    if (PRO_VIEW) setTimeout(openProactive, 120);
     setInterval(load, 60 * 1000);
     setInterval(renderClock, 1000);
     document.addEventListener("visibilitychange", function () {
