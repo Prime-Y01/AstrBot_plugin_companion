@@ -3,7 +3,6 @@ from __future__ import annotations
 
 import hashlib
 import heapq
-import logging
 import math
 import sqlite3
 import struct
@@ -22,7 +21,14 @@ _LIVE = (f"f.status='active' AND f.valid_to IS NULL AND ({VISIBLE_ATOM}) "
 # Across all instances, a hung third-party provider can occupy only bounded resources.
 _WORKERS = threading.BoundedSemaphore(4)
 _MAX_DIM = 8192
-_LOG = logging.getLogger(__name__)
+try:  # AstrBot provides its own logger; tests run without it.
+    from astrbot.api import logger as _LOG
+except Exception:  # noqa: BLE001
+    class _NullLogger:
+        def warning(self, *args, **kwargs):
+            pass
+
+    _LOG = _NullLogger()
 _SCHEMA = (
     'CREATE TABLE IF NOT EXISTS fact_vector_models ('
     'model TEXT PRIMARY KEY, dimension INTEGER, checkpoint INTEGER NOT NULL DEFAULT 0, updated REAL)',
