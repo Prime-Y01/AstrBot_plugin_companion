@@ -2089,6 +2089,27 @@ class Handler(BaseHTTPRequestHandler):
             if path in STATIC_FILES:
                 self._serve_static(STATIC_FILES[path])
                 return
+            if path.startswith("/api/sandbox/lab/"):
+                path = "/api/sandbox/" + path[len("/api/sandbox/lab/"):]
+            if path == "/api/proactive":
+                try:
+                    import socket as _sock
+
+                    with _sock.create_connection(("127.0.0.1", 8766), timeout=0.4):
+                        alive = True
+                except Exception:  # noqa: BLE001
+                    alive = False
+                self._serve_json(
+                    {
+                        "ok": True,
+                        "proactive": {
+                            "running": alive,
+                            "url": "http://127.0.0.1:8766",
+                            "start": "安装 astrbot_plugin_proactive 后从插件页启动",
+                        },
+                    }
+                )
+                return
             if path == "/api/all":
                 self._serve_json(build_all())
                 return
@@ -2194,6 +2215,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._serve_json({"ok": False, "error": "bad origin"}, status=403)
                 return
 
+            if path.startswith("/api/sandbox/lab/"):
+                path = "/api/sandbox/" + path[len("/api/sandbox/lab/"):]
             if path.startswith("/api/sim/") and not FEATURES.get("sim"):
                 self._serve_json({"ok": False, "error": "sim disabled"}, status=403)
                 return
