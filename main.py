@@ -153,10 +153,8 @@ class CompanionPlugin(Star):
         self.features = {
             "memory": bool(self.cfg.get("memory_enabled", True)),
             "memory_edit": False,
-            "sim": False if self.external else (
-                bool(self.cfg.get("sim_enabled", True))
-                and (Path(__file__).resolve().parent / "sim" / "sim_her.py").is_file()
-            ),
+            "sim": bool(self.cfg.get("sim_enabled", True))
+            and (Path(__file__).resolve().parent / "sim" / "sim_her.py").is_file(),
             "commands": True,
             "emotion": self.modules["emotion"],
             "growth": self.modules["growth"],
@@ -212,9 +210,7 @@ class CompanionPlugin(Star):
         elif self.memory_core is not None:
             logger.info("[companion] memory hooks idle: set owner_ids to enable auto recall")
 
-        if self.external:
-            self.features["sim"] = False
-        else:
+        if not self.external:
             demo = bool(self.cfg.get("demo_mode", True))
             seed(self.state_dir, demo=demo, profile=self.profile,
                  features=self.features, templates=self.templates)
