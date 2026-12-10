@@ -1,7 +1,7 @@
 name: astrbot_plugin_companion
 display_name: 予其真实 · 伴侣引擎
 author: prime-y01
-version: 0.9.2
+version: 0.9.3
 desc: 为 AstrBot 角色维护作息、体力、情绪、关系、爱好和成长，支持主人私聊记忆写入与召回、状态注入、记忆星图、主动联系时机判断、隔离模拟与沙箱。已用其他记忆或状态插件时，可关闭重叠模块；主动消息发送需另装插件。
 short_desc: 角色作息、情绪与关系、长期记忆、成长和模拟面板；可按模块启用，搭配现有插件。
 repo: https://github.com/Prime-Y01/AstrBot_plugin_companion
