@@ -154,8 +154,17 @@ def apply(req, hint: str) -> str:
         The system prompt that was set.
     """
     if not hint:
-        return getattr(req, "system_prompt", "") or ""
-    base = getattr(req, "system_prompt", "") or ""
-    combined = (base + "\n\n" + hint).strip()
-    req.system_prompt = combined
-    return combined
+        return ""
+    # Appending to system_prompt on every turn invalidates the prompt cache,
+    # so the hint rides along as a temporary user-content part instead.
+    try:
+        from astrbot.core.agent.message import TextPart
+
+        parts = getattr(req, "extra_user_content_parts", None)
+        if parts is None:
+            parts = []
+            req.extra_user_content_parts = parts
+        parts.append(TextPart(text=hint).mark_as_temp())
+        return hint
+    except Exception:  # noqa: BLE001 - hint must never break a reply
+        return ""
