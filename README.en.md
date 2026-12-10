@@ -1,10 +1,8 @@
-# Companion · 予其真实 — companion state engine
+# 予其真实 · 伴侣引擎 (Companion Engine)
 
-A self-hosted **state panel** and a light **state engine** for an AstrBot companion.
-She keeps a day of her own: what she is doing right now, how tired she is, what she
-feels, what she remembers — and you can watch it.
+Give an AstrBot character a daily routine, energy, emotions and relationship history. The engine tracks interests and milestones, can remember statements from the owner's private chats, and can bring relevant memories and current state into replies. The dashboard includes a memory map, activity controls, isolated simulation and a sandbox. For the current installable version, see the [latest release](https://github.com/Prime-Y01/AstrBot_plugin_companion/releases/latest).
 
-Runs on your machine. No cloud service, no external database.
+**Using other plugins?** If LivingMemory or Companion Standalone Memory already handles recall, turn off `memory_enabled` and `chat_memory` here and set `memory_backend` to `none` to avoid duplicate writes and injections. If another plugin supplies character state to replies, turn off `state_inject_enabled`. To display compatible existing state files, select `source_mode=external` and set `external_data_dir`. Companion evaluates when to reach out; message delivery and its management UI require a separate proactive messaging plugin. Turn off `proactive_enabled` here if that plugin also decides when to send.
 
 ---
 
@@ -28,7 +26,7 @@ Plus:
 
 ### From a GitHub Release (recommended)
 
-1. Download the latest `astrbot_plugin_companion_v0.6.0.zip` from
+1. Download the plugin ZIP attached to the latest version from
    [Releases](https://github.com/Prime-Y01/AstrBot_plugin_companion/releases).
 2. In the AstrBot WebUI, open the plugin page (plugin manager / market depending
    on your version) → upload / install, and pick that zip.
