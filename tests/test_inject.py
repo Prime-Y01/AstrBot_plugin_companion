@@ -18,6 +18,7 @@ T0 = 1700000000
 class FakeRequest:
     def __init__(self, system_prompt=""):
         self.system_prompt = system_prompt
+        self.extra_user_content_parts = []
 
 
 class InjectTests(unittest.TestCase):
@@ -58,11 +59,12 @@ class InjectTests(unittest.TestCase):
         hint = inject.state_hint(self.store, modules={}, now=T0)
         self.assertIn("别扭", hint)
 
-    def test_apply_keeps_existing_prompt(self):
+    def test_apply_uses_temporary_part_not_system_prompt(self):
         req = FakeRequest("原有的人设提示")
         inject.apply(req, "（状态）")
-        self.assertTrue(req.system_prompt.startswith("原有的人设提示"))
-        self.assertIn("（状态）", req.system_prompt)
+        self.assertEqual("原有的人设提示", req.system_prompt)
+        texts = [part.text for part in req.extra_user_content_parts]
+        self.assertIn("（状态）", texts)
 
     def test_apply_empty_hint_is_noop(self):
         req = FakeRequest("原样")
