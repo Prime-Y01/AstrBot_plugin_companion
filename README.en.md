@@ -2,7 +2,7 @@
 
 Give an AstrBot character a daily routine, energy, emotions and relationship history. The engine tracks interests and milestones, can remember statements from the owner's private chats, and can bring relevant memories and current state into replies. The dashboard includes a memory map, activity controls, isolated simulation and a sandbox. For the current installable version, see the [latest release](https://github.com/Prime-Y01/AstrBot_plugin_companion/releases/latest).
 
-**Using other plugins?** If LivingMemory or Companion Standalone Memory already handles recall, turn off `memory_enabled` and `chat_memory` here and set `memory_backend` to `none` to avoid duplicate writes and injections. If another plugin supplies character state to replies, turn off `state_inject_enabled`. To display compatible existing state files, select `source_mode=external` and set `external_data_dir`. Companion evaluates when to reach out; message delivery and its management UI require a separate proactive messaging plugin. Turn off `proactive_enabled` here if that plugin also decides when to send.
+**Using other plugins?** If another memory plugin already handles recall (your own, a community plugin, or any other), turn off `memory_enabled` and `chat_memory` here and set `memory_backend` to `none` to avoid duplicate writes and injections. If another plugin supplies character state to replies, turn off `state_inject_enabled`. To display compatible existing state files, select `source_mode=external` and set `external_data_dir`. Companion evaluates when to reach out; message delivery and its management UI require a separate proactive messaging plugin. Turn off `proactive_enabled` here if that plugin also decides when to send.
 
 ---
 

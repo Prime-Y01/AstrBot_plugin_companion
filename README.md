@@ -13,7 +13,7 @@
 
 **已有同类插件？** 安装前先决定同一段对话由哪个插件写记忆、哪个插件向回复注入状态，避免重复记录或两套状态同时影响回复。
 
-- **已用 LivingMemory 或「予其真实 · 独立记忆」**，希望继续由它管理记忆：在本插件配置中关闭 `memory_enabled` 和 `chat_memory`，将 `memory_backend` 设为 `none`。作息、情绪和成长仍可单独使用。
+- **已有任何记忆插件在处理记忆**（自己写的、社区的都可以），希望继续由它管理：在本插件配置中关闭 `memory_enabled` 和 `chat_memory`，将 `memory_backend` 设为 `none`。作息、情绪和成长仍可单独使用。
 - **已有角色状态插件**，希望继续用它的状态提示：关闭 `state_inject_enabled`。若它已生成兼容的状态文件，可选 `source_mode=external`，将 `external_data_dir` 指向该实例的状态目录供面板读取。
 - **已有主动消息插件**：由它统一发送。如果也由它负责判断时机，可以关闭本插件的 `proactive_enabled`。
 
@@ -283,7 +283,7 @@ python sandbox/run.py --days 3 --step-minutes 30 --keep
 - 心跳推进作息、消费命令；
 - 主人私聊（默认只私聊、只主人）更新活动/心情/今天/情绪；
 - 同一条消息按间隔写一条 v3 记忆；含「第一次」时写成长；
-- 不需要 livingmemory，不直连任何记忆库。
+- 不需要其他记忆插件，也不直连它的记忆库。
 
 ### 路径解析
 
@@ -395,7 +395,7 @@ exports/memory_export.json
 - 每 `chat_memory_interval` 秒最多写一条 v3 记忆（`你说：…`，截断 160 字）；
 - 明确提到角色或双方共同完成的首次经历可记为聊天里程碑。
 
-不调用 LLM、不读群聊、不直连 `livingmemory.db`。记忆文本只存在自己的 `plugin_data`；面板上镜模式会遮。
+不调用 LLM、不读群聊、不直连其他插件的记忆库。记忆文本只存在自己的 `plugin_data`；面板上镜模式会遮。
 
 要接自己的记忆库：按上面 v3 契约写 `exports/memory_export.json` 即可；要接自己的状态引擎：按契约写 `rhythm/state.json` / `mood.json` / `now.json` / `her_life.json`，或直接用 external 模式。
 
