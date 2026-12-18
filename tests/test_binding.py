@@ -3,7 +3,6 @@
 import json
 import asyncio
 import importlib
-import logging
 import sys
 import types
 import tempfile
@@ -24,7 +23,9 @@ from panel import server
 class BindingTests(unittest.TestCase):
     def test_plugin_hooks_and_dashboard_read_the_same_store(self):
         fake_api = types.ModuleType('astrbot.api')
-        fake_api.logger = logging.getLogger('test-binding')
+        fake_api.logger = types.SimpleNamespace(
+            info=lambda *a, **k: None, warning=lambda *a, **k: None,
+            error=lambda *a, **k: None, debug=lambda *a, **k: None)
         events = types.ModuleType('astrbot.api.event')
         def decorator(*args, **kwargs):
             return lambda fn: fn
