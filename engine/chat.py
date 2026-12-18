@@ -5,7 +5,7 @@ from __future__ import annotations
 import time
 from datetime import datetime
 
-from . import body, emotion, relation
+from . import body, emotion, hobbies, relation
 from .growth import maybe_add_first
 from .memory import append_memory
 from .store import Store
@@ -29,8 +29,9 @@ def _bump_mood(store, now, delta):
     return value
 
 
-def _set_chat_activity(store, now):
+def _set_chat_activity(store, now, templates, modules):
     state = store.read("rhythm/state.json", {}) or {}
+    hobbies.account_activity(store, state, now, templates, modules)
     old = state.get("activity") if isinstance(state.get("activity"), dict) else {}
     history = state.get("history") if isinstance(state.get("history"), list) else []
     history = history[-48:] + [{"id": old.get("id") or "idle", "to": int(now)}]
@@ -99,9 +100,9 @@ def on_message(store: Store, text_value, is_owner=True, now=None,
     delta = 0.02 if positive else (-0.01 if negative else 0.004)
 
     mood = _bump_mood(store, now, delta)
-    _set_chat_activity(store, now)
-    _touch_life(store, now)
     mods = modules if isinstance(modules, dict) else {}
+    _set_chat_activity(store, now, templates, mods)
+    _touch_life(store, now)
     emotions = []
     sickness = ""
     rel = {"promise": "", "made_up": False}
@@ -132,7 +133,7 @@ def on_message(store: Store, text_value, is_owner=True, now=None,
             memory_core.remember("你说：" + text_value[:140], kind="对话", now=now)
         store.write("chat_state.json", {"last_memory_at": int(now)})
 
-    growth_key = maybe_add_first(store, text_value, now) if growth else None
+    growth_key = maybe_add_first(store, text_value, now, templates) if growth and mods.get("growth", True) else None
     return {
         "mood": mood,
         "positive": positive,

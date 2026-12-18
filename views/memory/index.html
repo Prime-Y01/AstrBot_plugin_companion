@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>记忆星图</title>
+  <style>
+    :root { font:16px/1.65 system-ui,sans-serif; color:#202621; background:#f6f5ef; }
+    body { margin:0; } main { max-width:48rem; margin:auto; padding:clamp(1rem,4vw,3rem); }
+    h1 { font-size:1.75rem; margin:0; } header { display:flex; align-items:center; justify-content:space-between; }
+    dl { display:grid; grid-template-columns:max-content 1fr; gap:.5rem 1.5rem; padding:1.25rem; background:white; border-left:3px solid #277970; }
+    dt { color:#52615b; } dd { margin:0; } button,input { font:inherit; } button,summary { cursor:pointer; }
+    button { padding:.25rem .8rem; } input { width:100%; max-width:30rem; box-sizing:border-box; padding:.35rem; }
+    details { margin:1.25rem 0; } ol { padding-left:1.5rem; } li { margin:.4rem 0; } h2 { font-size:1.1rem; }
+  </style>
+</head>
+<body><main>
+  <header><h1>记忆星图</h1><button id="refresh" type="button">刷新状态</button></header>
+  <dl aria-live="polite"><dt>主人绑定</dt><dd id="binding">读取中…</dd><dt>星图来源</dt><dd id="source">待确认</dd><dt>最近成功写入</dt><dd id="last-write">—</dd></dl>
+  <details id="guide" open><summary>配置主人私聊记忆</summary>
+    <ol><li>打开 AstrBot WebUI 的「插件」→「已安装」→「予其真实 · 伴侣引擎」→「配置」。</li>
+    <li>在「主人的用户 ID」（owner_ids）填一个私聊账号，选择插件模式（source_mode=plugin）和内置记忆（memory_backend=core）。开启自动回忆（memory_enabled）和聊天记忆（chat_memory）。</li>
+    <li>如果提示选择平台，到 WebUI 的「消息平台」查看对应的机器人实例 ID，填入 owner_platform_id。若旧记忆库需要认领，先确认旧库只属于这个账号，再填写 legacy_memory_owner_id。</li>
+    <li>保存并重载插件。用绑定账号私聊机器人，告诉它一条希望记住的事实。等回复后点「刷新状态」查看写入时间。</li></ol>
+  </details>
+  <h2>在本机浏览完整星图</h2>
+  <p id="address-help">管理员可发送 <code>/面板</code> 获取运行地址，在运行 AstrBot 的电脑上用浏览器打开，点「记忆星图」。</p>
+  <input id="address" aria-label="本机星图地址，复制到浏览器地址栏" readonly hidden>
+</main>
+<script>
+  const byId = id => document.getElementById(id);
+  async function refresh() {
+    byId('refresh').disabled = true;
+    let timer;
+    try {
+      const data = await Promise.race([
+        window.AstrBotPluginView.apiGet('memory-binding'),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('timeout')), 8000); })
+      ]);
+      const b = data.binding;
+      const states = {bound:'已绑定', unbound:'未绑定主人', multiple:'配置了多个账号，请只保留一个', platform_required:'请选择账号所在的平台实例', disabled:'内置记忆已停用', external:'外部记忆模式', unavailable:'状态不可用'};
+      const sources = {core:'真实记忆 · 主人私聊', demo:'示例星图 · 演示数据', external:'外部来源', none:'暂无星图数据'};
+      const mask = /^\*{3}(?:[^\s*]{2})?$/u.test(b.owner_mask || '') ? b.owner_mask : '';
+      byId('binding').textContent = (states[b.status] || '状态未知') + (mask ? ' · ' + mask : '');
+      byId('source').textContent = sources[b.source] || '来源未知';
+      const date = new Date(b.last_write_at);
+      byId('last-write').textContent = b.last_write_at && !isNaN(date) ? date.toLocaleString('zh-CN', {hour12:false}) : '暂无记录';
+      byId('guide').open = b.status !== 'bound';
+      const port = data.panel_port;
+      const active = Number.isInteger(port) && port > 0 && port <= 65535;
+      byId('address').hidden = !active;
+      byId('address').value = active ? 'http://127.0.0.1:' + port + '/?view=memory' : '';
+      byId('address-help').textContent = active ? '复制下方地址，在运行 AstrBot 的电脑上打开，即可查看星图和记忆详情。' : '请开启插件的面板功能并重载，管理员可发送 /面板 检查运行地址。';
+    } catch (_) {
+      byId('binding').textContent = '暂时无法读取，请确认插件已加载后重试';
+      byId('source').textContent = '来源未知';
+      byId('last-write').textContent = '—';
+      byId('guide').open = true;
+      byId('address').hidden = true;
+      byId('address-help').textContent = '管理员可发送 /面板 获取运行地址，在运行 AstrBot 的电脑上用浏览器打开，点「记忆星图」。';
+    } finally { clearTimeout(timer); byId('refresh').disabled = false; }
+  }
+  byId('address').addEventListener('click', event => event.target.select());
+  byId('refresh').addEventListener('click', refresh);
+  window.addEventListener('load', refresh);
+</script></body></html>

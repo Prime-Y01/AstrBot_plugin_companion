@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import math
 import os
@@ -26,6 +27,13 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+from memory.binding import DEMO_FACTS, read_core
+
+MEMORY_BINDING = {}
+BOUND_DB = None
+EXTERNAL_EXPORT = False
 HERE = Path(__file__).resolve().parent
 STATIC = HERE / "static"
 DATA = ROOT / "data"
@@ -195,6 +203,10 @@ def log(message):
 
 def _load_profile(path=None):
     """读 panel_profile.json：名字、标题、功能开关。"""
+    global MEMORY_BINDING, BOUND_DB, EXTERNAL_EXPORT
+    MEMORY_BINDING = dict(status='external', source='external', owner_mask='', last_write_at=None)
+    BOUND_DB = None
+    EXTERNAL_EXPORT = path is None  # stand-alone panel against an explicit data directory
     path = Path(path) if path else DATA / "panel_profile.json"
     try:
         with path.open("r", encoding="utf-8-sig") as fh:
@@ -206,6 +218,12 @@ def _load_profile(path=None):
         return
     if not isinstance(cfg, dict):
         return
+    if isinstance(cfg.get('binding'), dict):
+        MEMORY_BINDING = {k: cfg['binding'].get(k) for k in MEMORY_BINDING}
+        BOUND_DB = cfg.get('bound_db')
+        EXTERNAL_EXPORT = bool(cfg.get('external_export'))
+    elif 'binding' not in cfg:
+        EXTERNAL_EXPORT = True  # legacy standalone profile
     if isinstance(cfg.get("profile"), dict):
         for key in ("her_name", "owner_name", "title", "subtitle", "pronoun"):
             value = cfg["profile"].get(key)
@@ -950,8 +968,10 @@ def build_growth(now, force=False):
                 con = sqlite3.connect(str(dst), timeout=1.0)
                 try:
                     con.row_factory = sqlite3.Row
+                    columns = {r[1] for r in con.execute("pragma table_info(milestones)")}
+                    persona_column = "persona" if "persona" in columns else "null"
                     rows = con.execute(
-                        "select ts, text, key, kind, source, created from milestones "
+                        f"select ts, text, key, kind, source, created, {persona_column} as persona from milestones "
                         "where status = 'active' order by ts desc limit 60"
                     ).fetchall()
                     total = con.execute(
@@ -968,7 +988,8 @@ def build_growth(now, force=False):
                             "year": datetime.fromtimestamp(ts).strftime("%Y"),
                             "text": text(row["text"]),
                             "kind": kind,
-                            "kind_label": KIND_LABELS.get(kind, kind),
+                            "kind_label": "项目完成" if kind == "project" else KIND_LABELS.get(kind, kind),
+                            "persona": text(row["persona"]) if row["persona"] else "",
                             "source": text(row["source"]),
                         })
                 finally:
@@ -1082,10 +1103,40 @@ def _memory_item(raw, recall_map):
 
 
 def build_memory(now, force=False):
-    """读 data/exports/memory_export.json（记忆管理每 10 分钟重出）。"""
+    """Project the selected source only; never fall back to another owner's export."""
+    public = dict(MEMORY_BINDING)
+    source = public.get('source') or 'none'
+    base = dict(available=False, generated_at=None, source=source, stats={}, items=[],
+                binding=public, error='')
+    if not FEATURES.get('memory'):
+        public.update(status='disabled', source='none', owner_mask='', last_write_at=None)
+        return dict(base, source='none')
+    if source == 'core' or source == 'demo':
+        if source == 'core':
+            try:
+                public['last_write_at'], raw = read_core(BOUND_DB, rows=True)
+            except (TypeError, OSError, ValueError, OverflowError, sqlite3.Error):
+                public.update(status='unavailable', source='none')
+                return dict(base, source='none', error='当前记忆库不可用')
+        else:
+            raw = [dict(id=i, text=body, kind=kind) for i, (body, kind, _) in enumerate(DEMO_FACTS, 1)]
+        items = [_memory_item(row, {}) for row in raw]
+        by_kind, daily = {}, {}
+        for item in items:
+            kind, day = item['kind'], item['date']
+            by_kind[kind] = by_kind.get(kind, 0) + 1
+            if day:
+                daily[day] = daily.get(day, 0) + 1
+        return dict(base, available=True, items=items, stats=dict(total=len(items), by_kind=by_kind, daily=daily))
+    if source != 'external' or not EXTERNAL_EXPORT:
+        return base
+    return dict(_read_memory_export(now, force), source='external', binding=public)
+
+
+def _read_memory_export(now, force=False):
     path = DATA / "exports" / "memory_export.json"
     try:
-        mtime = path.stat().st_mtime
+        mtime = (str(path), path.stat().st_mtime_ns)
     except OSError:
         return {
             "available": False, "generated_at": None, "source": "",
@@ -1142,6 +1193,7 @@ def build_memory_stats(now):
         "generated_at": payload.get("generated_at"),
         "stats": payload.get("stats", {}),
         "total": len(payload.get("items") or []),
+        "binding": payload.get('binding'),
         "error": payload.get("error", ""),
     }
 
@@ -2083,8 +2135,25 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "BrainPanel/1.0"
     protocol_version = "HTTP/1.1"
 
+    def _local_request(self):
+        port = self.server.server_address[1]
+        host = self.headers.get('Host', '').lower()
+        hosts = {f'{name}:{port}' for name in ('127.0.0.1', 'localhost', '[::1]')}
+        if port == 80:
+            hosts.update(('127.0.0.1', 'localhost', '[::1]'))
+        origin = self.headers.get('Origin')
+        return (ipaddress.ip_address(self.client_address[0]).is_loopback and host in hosts
+                and (origin is None or origin == 'http://' + host)
+                and (self.headers.get('Sec-Fetch-Site') not in ('cross-site', 'same-site')
+                     or (self.command == 'GET' and self.headers.get('Sec-Fetch-Mode') == 'navigate'
+                         and self.headers.get('Sec-Fetch-Dest') == 'document'))
+                and not any(k in self.headers for k in ('Forwarded', 'X-Forwarded-For', 'X-Real-IP')))
+
     def do_GET(self):  # noqa: N802 - BaseHTTPRequestHandler API
         try:
+            if not self._local_request():
+                self._serve_json({'ok': False, 'error': 'local panel only'}, status=403)
+                return
             path = urlsplit(self.path).path
             if path in STATIC_FILES:
                 self._serve_static(STATIC_FILES[path])
@@ -2206,6 +2275,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):  # noqa: N802 - BaseHTTPRequestHandler API
         try:
+            if not self._local_request():
+                self._serve_json({'ok': False, 'error': 'local panel only'}, status=403)
+                return
             path = urlsplit(self.path).path
             if self.headers.get("X-Panel") != "1":
                 self._serve_json({"ok": False, "error": "missing X-Panel"}, status=403)

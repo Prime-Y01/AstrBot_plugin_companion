@@ -63,7 +63,7 @@ AstrBot/data/plugin_data/astrbot_plugin_companion/
 
 ## 角色模板（v0.5 新增）
 
-**她是谁，由六张表决定，不写在代码里。** 表在 `templates/persona/`，改表不改代码：
+在 **AstrBot 人格设置**中定义角色身份、背景和说话口吻。Companion 的六张表管理显示资料和生活规则，位于 `templates/persona/`。
 
 | 表 | 管什么 |
 |---|---|
@@ -78,6 +78,10 @@ AstrBot/data/plugin_data/astrbot_plugin_companion/
 字段说明见 [docs/templates.md](docs/templates.md)；主动消息怎么接见 [docs/proactive.md](docs/proactive.md)。
 
 > 别人装同一个插件，改自己的表，长出来的是他自己的角色——**不是这一个**。
+
+## 让角色自己完成一件事
+
+使用默认的 `source_mode=plugin`，保持 `hobbies_enabled` 和 `growth_enabled` 开启并让机器人运行。默认绘画项目分为线稿、上色和收尾，每累计 30 分钟画画推进一步。中断后从已有进度继续，完成时自动写入带角色名和日期的成长记录，面板可查。你也可以编辑爱好模板中的项目名、活动类型、步骤和时长。这里记录的是角色在引擎内的活动进度。
 
 ## 选哪些模块（v0.6 新增）
 
@@ -104,11 +108,11 @@ v0.7 起**记忆随包内置**，不用另装服务：
 
 | `memory_backend` | 行为 |
 |---|---|
-| `core`（默认） | 用包内记忆核心：自己的 SQLite，落在 `plugin_data/astrbot_plugin_companion/memory/memory.db`，**不碰 AstrBot 记忆库** |
+| `core`（默认） | 用包内记忆核心：账号专属 SQLite，落在插件数据目录的 `memory/` 下，**不碰 AstrBot 记忆库** |
 | `http` | 接外部记忆服务（`memory_url`），给想外接的人 |
 | `none` | 完全关闭 |
 
-- 首次启动建空库；`demo_mode = true` 时写 6 条示例事实，装上就能看到星图；
+- 星图区分示例数据和已绑定账号的真实记忆。
 - 检索是 SQLite FTS5 + BM25；装了 `faiss` + `numpy` 才启用向量检索，**没装就纯关键词，不崩**；
 - `memory_enabled = false` 时整块关掉，不建库、不写入。
 
@@ -116,10 +120,10 @@ v0.7 起**记忆随包内置**，不用另装服务：
 
 ## 回复前的状态注入（v0.7.1 新增）
 
-插件会在模型回复前，往 system prompt 末尾补**一句事实描述**，让回复贴着她的状态：
+插件在本次模型请求中附加**一句临时状态描述**，供 AstrBot 人格生成回复。
 
 ```
-（她此刻的真实状态，仅供你把握分寸，别照着念：看书；有点累；心情不错；还有点开心。）
+（角色此刻的状态，仅供参考：看书；有点累；心情不错；还有点开心。）
 ```
 
 规则：
@@ -128,7 +132,7 @@ v0.7 起**记忆随包内置**，不用另装服务：
 - **不含数字**（不写「体力 74%」），只给「有点累」这种定性词；
 - 受模块开关控制：关掉 `body_enabled` 就少了体力那句，关掉 `emotion_enabled` 就少了心情那句；
 - 总开关 `state_inject_enabled`（默认开）；
-- **不改动**原有 system prompt，只在末尾追加。
+- 状态放入 `extra_user_content_parts`，原有人格提示继续生效。
 
 ## 亲密语气（可选，默认关）
 
@@ -156,9 +160,9 @@ v0.7 起**记忆随包内置**，不用另装服务：
   **群聊、非主人、无消息 ID 一律不写**；
 - **关掉**：`memory_enabled = false` → 请求里**一个记忆段都不会出现**，也不再写入；
 - **异常**：记忆库出问题只返回空，不阻塞回复；
-- 面板星图仍读 `exports/memory_export.json`，读新库的改造在后续版本。
+- 打开「记忆星图」可核对绑定账号尾号、记录来源和最近写入时间。
 
-> 需要配置 `owner_ids`：自动记忆只认明确的主人；没配则不召回也不写入（日志会提示）。
+> 在 AstrBot WebUI 的插件管理中打开本插件配置，将 `owner_ids` 填为一个平台账号 ID，保存并重载。自动记忆只在单主人绑定时启用。升级的原库没有主人标记，确认归属后填写 `legacy_memory_owner_id`。
 
 ### 语义召回（可选，默认词面）
 
@@ -200,7 +204,7 @@ v0.7 起**记忆随包内置**，不用另装服务：
 | `chat_private_only` | `true` | 只处理私聊 |
 | `chat_memory` | `true` | 主人消息写进记忆导出（本地） |
 | `chat_memory_interval` | `120` | 两条聊天记忆的最小间隔（秒） |
-| `chat_growth` | `true` | 消息含「第一次」时写成长里程碑 |
+| `chat_growth` | `true` | 聊天明确描述已完成的首次经历时记录 |
 | `memory_enabled` | `true` | 显示记忆页 |
 | `sim_enabled` | `true` | 模拟页；插件已自带 `sim/sim_her.py`，只跑示例数据 |
 
@@ -389,7 +393,7 @@ exports/memory_export.json
 - `her_life.json` 加一条「和你说了一会儿话」；
 - `emotion/shadow.jsonl` 加一个对话事件；
 - 每 `chat_memory_interval` 秒最多写一条 v3 记忆（`你说：…`，截断 160 字）；
-- 消息含「第一次」时写一条成长里程碑。
+- 明确提到角色或双方共同完成的首次经历可记为聊天里程碑。
 
 不调用 LLM、不读群聊、不直连 `livingmemory.db`。记忆文本只存在自己的 `plugin_data`；面板上镜模式会遮。
 
@@ -519,9 +523,9 @@ Internal docs under docs/ must never be shipped in this package.
 | 完整作息引擎（一天自动安排、到点睡/醒） | **未开源**。本包是轻量引擎，只做状态与面板 |
 | 模拟页「实验」：假时钟 + 隔离运行 + 6 个预设（daily/away3d/reunion/quarrel/sick/preperiod）+ 1/3/7 天 + 可选 seed | **v0.3 已开源** |
 | **情绪 / 身体 / 关系 / 爱好 模板化** | **v0.5 已开源**：`engine/emotion.py` `body.py` `relation.py` `hobbies.py`，六张表可调 |
-| **记忆接口** | **v0.5 留口**：`engine/memory.recall(..., backend=)`，默认返回空；真记忆由你接 |
+| **记忆接口** | 默认使用内置核心，可另接 HTTP 服务 |
 | 情绪三层（L1 短情绪 / L2 心情 / L3 关系） | **未开源**（后续版本） |
-| 成长里程碑自动识别 | **未开源**（后续版本） |
+| 成长里程碑 | 自带项目完成自动留档，聊天中的首次经历另记来源 |
 | 桌面小窗（Windows 悬浮窗） | **未开源**，需读本机数据 |
 | 语音（TTS） | 不包含，用你自带的 TTS 插件 |
 

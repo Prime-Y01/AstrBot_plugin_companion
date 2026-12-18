@@ -129,7 +129,20 @@
     "default": ""
   },
   "owner_ids": {
-    "description": "主人的用户 ID，逗号分隔；留空则用管理员判断",
+    "description": "主人账号（内置自动记忆需要一个明确的平台用户 ID）",
+    "hint": "管理记忆绑定请填写一位主人并保存、重载插件。空名单或多位主人时暂停内置自动记忆。",
+    "type": "string",
+    "default": ""
+  },
+  "owner_platform_id": {
+    "description": "绑定主人的 AstrBot 平台实例 ID",
+    "hint": "只启用一个平台时可自动识别。多平台请填写该账号实际使用的平台实例 ID，再保存并重载。",
+    "type": "string",
+    "default": ""
+  },
+  "legacy_memory_owner_id": {
+    "description": "升级时确认旧版记忆库的原主人 ID",
+    "hint": "仅在能确认原库属于一个账号时填写该原主人的 ID；新安装留空。首次认领后保留归属。",
     "type": "string",
     "default": ""
   },
@@ -159,7 +172,7 @@
     "default": 120
   },
   "chat_growth": {
-    "description": "消息含「第一次」时写一条成长里程碑",
+    "description": "记录聊天中明确完成的首次经历。角色自身的项目完成由爱好模块记录。",
     "type": "bool",
     "default": true
   },

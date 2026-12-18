@@ -140,18 +140,18 @@ def state_hint(store: Store, modules=None, now=None) -> str:
             pass
     if not parts:
         return ""
-    return "（她此刻的真实状态，仅供你把握分寸，别照着念：%s。）" % "；".join(parts)
+    return "（角色此刻的状态，仅供参考：%s。）" % "；".join(parts)
 
 
 def apply(req, hint: str) -> str:
-    """Append a hint to the request's system prompt, keeping the original.
+    """Attach a temporary state hint to the current request.
 
     Args:
-        req: AstrBot ``ProviderRequest`` (anything with ``system_prompt``).
+        req: AstrBot ``ProviderRequest`` with extra user content parts.
         hint: Text from :func:`state_hint`.
 
     Returns:
-        The system prompt that was set.
+        The attached hint, or an empty string if it could not be attached.
     """
     if not hint:
         return ""

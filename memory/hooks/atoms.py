@@ -212,6 +212,10 @@ class AtomStore:
                     })
         ordered = sorted(candidates.values(), key=lambda item: (-item[0], -item[1], -item[2]["id"]))
         lexical = [item[2] for item in ordered[:limit]]
+        if not _CONFLICT.search(query):
+            # A neutral hello must not surface old arguments even when the
+            # semantic index is disabled and only lexical recall is available.
+            lexical = [row for row in lexical if not _CONFLICT.search(str(row.get("text") or ""))]
         remaining = int(660 - 1000 * (time.monotonic() - started))
         if self.semantic is None or remaining <= 0:
             return lexical
@@ -258,6 +262,9 @@ class AtomStore:
             slot = _slot(body)
             if slot:
                 _link_versions(conn, atom_id, slot, window_key, stamp)
+            conn.execute('CREATE TABLE IF NOT EXISTS companion_last_write '
+                         '(id INTEGER PRIMARY KEY, ts REAL NOT NULL)')
+            conn.execute('INSERT OR REPLACE INTO companion_last_write VALUES (1, ?)', (time.time(),))
         if self.semantic is not None:
             try:
                 self.semantic.index_fact(atom_id)

@@ -124,7 +124,7 @@ Disable: simply do not call it, pass `enabled=False`, or write
 
 ## Persona templates (v0.5)
 
-Who the character is lives in six JSON files under `templates/persona/`, not in code:
+Set identity, backstory and voice in AstrBot’s persona settings. Six JSON files under `templates/persona/` configure Companion’s display and daily-life mechanics.
 
 | File | Controls |
 |---|---|
@@ -153,11 +153,9 @@ no judgement, no panel card:
 | `growth_enabled` | no "first time" milestones, no growth card |
 | `proactive_enabled` | the decider never runs |
 | `panel_enabled` | the panel is not started |
-| `memory_enabled` | no memory backend (the default anyway) |
+| `memory_enabled` | automatic memory disabled |
 
-All on by default. Memory is an optional HTTP service
-(`memory_backend = "http"` + `memory_url`); if it is down recall simply returns
-empty. See [docs/memory.md](docs/memory.md).
+For built-in recall, choose `memory_backend=core` and enter one account ID in `owner_ids` in AstrBot’s plugin configuration. Save and reload. The memory map shows binding status, data source and last write. On upgrades, confirm ownership of an existing unlabelled database using `legacy_memory_owner_id`.
 
 ## Configuration
 
@@ -180,7 +178,7 @@ The full table is in [README.md](README.md) (Chinese). The keys you are most lik
 | Proactive decision (four reason types + limits) | **open source** — `engine/proactive.py`; decides only, the host sends |
 | Sandbox: fake clock, isolated run, scripted owner, panel page | **v0.3** |
 | Emotion layers (short-term feeling / daily mood / long-term bond) | not yet — planned for a later release |
-| Automatic growth milestones | not yet — planned for a later release |
+| Growth milestones | Completed hobby projects create dated character milestones. Explicit first experiences in chat are recorded with their own source. |
 | Desktop widget (Windows) | not open source |
 | Voice / TTS | bring your own TTS plugin |
 

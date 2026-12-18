@@ -1037,6 +1037,10 @@ h1 {
 .mem-top-right { display: flex; align-items: center; gap: 14px; }
 .mem-export { font-family: var(--mono); font-size: 8.5px; color: var(--dim); letter-spacing: 0.06em; }
 
+.mem-binding { position:relative; z-index:2; padding:8px clamp(12px,3vw,30px); font-size:13px; line-height:1.6; background:#fff; border-bottom:1px solid var(--line); max-height:35vh; overflow:auto; }
+.mem-binding summary { cursor:pointer; color:#126c66; }
+.mem-binding ol { margin:.3em 0; padding-left:1.6em; }
+
 .mem-body {
   position: relative;
   z-index: 1;

@@ -21,7 +21,7 @@ class ChatTest(unittest.TestCase):
 
     def test_owner_message(self):
         before = self.store.read("mood.json")["value"]
-        result = on_message(self.store, "今天第一次和你一起看海，我很开心", now=time.time())
+        result = on_message(self.store, "今天第一次和你一起看了海，我很开心", now=time.time())
         self.assertTrue(result["positive"])
         self.assertGreater(self.store.read("mood.json")["value"], before)
         self.assertEqual(self.store.read("rhythm/state.json")["activity"]["id"], "chat_together")
@@ -34,6 +34,17 @@ class ChatTest(unittest.TestCase):
         finally:
             con.close()
         self.assertEqual(count, 1)
+
+    def test_only_explicit_character_or_shared_completions(self):
+        for text in ("你第一次做完了蛋糕吗", "你第一次做好了蛋糕？", "希望你第一次做好了蛋糕",
+                     "我第一次做好了蛋糕", "她第一次做好了蛋糕", "你的朋友第一次画完了一幅画",
+                     "你第一次想做蛋糕", "你第一次做好了蛋糕的计划吗", "听说你第一次做好了蛋糕",
+                     "我们第一次看海", "你第一次做好了蛋糕吧", "你第一次没做好蛋糕"):
+            with self.subTest(text=text):
+                self.assertIsNone(on_message(self.store, text, remember=False)["growth"])
+        self.assertIsNone(on_message(self.store, "你第一次做好了蛋糕", modules={"growth": False})["growth"])
+        self.assertTrue(on_message(self.store, "你第一次做好了蛋糕")["growth"])
+        self.assertIsNone(on_message(self.store, "今天你第一次自己做好了蛋糕！")["growth"])
 
     def test_throttle(self):
         now = time.time()

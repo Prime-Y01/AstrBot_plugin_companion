@@ -381,7 +381,7 @@
       return '<div class="node">' +
         '<div class="node-date">' + esc(item.date_short) + "</div>" +
         '<div class="node-dot"></div>' +
-        '<div class="node-body"><span class="kind">' + esc(item.kind_label || "第一次") + "</span>" +
+        '<div class="node-body"><span class="kind">' + (item.persona ? esc(item.persona) + " · " : "") + esc(item.kind_label || "第一次") + "</span>" +
         "<p>" + esc(item.text) + "</p></div></div>";
     }).join("");
     nodes += '<div class="node ghost"><div class="node-date">现在</div><div class="node-dot"></div>' +
@@ -686,6 +686,7 @@
   /* ---------------- 记忆页 ---------------- */
   var MEM = null;
   var MEM_LOADED = false;
+  var MEM_REQUEST = 0;
   var MEM_FILTER = { q: "", kind: "全部", day: "", recall: false, sort: "time" };
   var MEM_SHOWN = 60;
   var MEM_SEL = null;
@@ -779,14 +780,7 @@
     closeCommand();
     $("#memory").classList.add("open");
     $("#memory").setAttribute("aria-hidden", "false");
-    if (MEM_LOADED) {
-      renderMemory();
-      buildNebula();
-      startNebula();
-      maybeOpenFromQuery();
-    } else {
-      loadMemory();
-    }
+    loadMemory();
   }
 
   function maybeOpenFromQuery() {
@@ -797,6 +791,7 @@
   }
 
   function closeMemory() {
+    MEM_REQUEST++;
     closeDetail();
     stopNebula();
     $("#memory").classList.remove("open");
@@ -804,16 +799,42 @@
   }
 
   function loadMemory() {
-    setText("mem-status", "读取导出…");
+    var request = ++MEM_REQUEST;
+    MEM_LOADED = false;
+    closeDetail();
+    stopNebula();
+    MEM = null;
+    NEB.stars = []; NEB.clouds = []; NEB.projected = []; NEB.tween = null;
+    $("#nebula").width = $("#nebula").width;
+    ["mem-list", "mem-kinds", "stage-legend", "stage-hover", "md-text", "mem-export", "mem-stats", "mem-shown"].forEach(function (id) { setText(id, ""); });
+    setText("mem-title-count", "—");
+    setText("mem-status", "读取中…");
+    setText("mem-binding", "正在读取绑定状态…");
+    setText("mem-source", "来源待确认");
+    setText("mem-write", "—");
+    $("#mem-more").classList.add("hidden");
     fetch("/api/memory", { cache: "no-store" })
-      .then(function (res) { return res.json(); })
+      .then(function (res) { if (!res.ok) throw new Error(String(res.status)); return res.json(); })
       .then(function (data) {
+        if (request !== MEM_REQUEST) return;
+        var b = data.binding || {};
+        var states = {bound:"已绑定", unbound:"未绑定主人", multiple:"配置了多个账号，请只保留一个", platform_required:"请选择账号所在的平台实例", disabled:"内置记忆已停用", external:"外部记忆模式", unavailable:"绑定状态不可用"};
+        var sources = {core:"真实记忆 · 主人私聊", demo:"示例星图 · 演示数据", external:"外部来源", none:"暂无星图数据"};
+        var mask = /^\*{3}(?:[^\s*]{2})?$/u.test(b.owner_mask || "") ? b.owner_mask : "";
+        setText("mem-binding", (states[b.status] || "绑定状态未知") + (mask ? " · " + mask : ""));
+        setText("mem-source", sources[b.source] || "来源未知");
+        var date = new Date(b.last_write_at);
+        setText("mem-write", b.last_write_at && !isNaN(date) ? date.toLocaleString("zh-CN", {hour12:false}) : "暂无记录");
+        $("#mem-guide").open = b.status !== "bound";
+        $(".mem-actions").style.display = b.source === "external" ? "" : "none";
         MEM = data;
-        MEM_LOADED = true;
         if (!data.available) {
-          setText("mem-status", data.error || "记忆导出不可用");
+          setText("mem-status", "当前没有可查看的星图");
           return;
         }
+        MEM_LOADED = true;
+        setText("mem-title-count", data.items.length);
+        setText("mem-count", data.items.length);
         initMemoryFilters();
         renderMemory();
         buildNebula();
@@ -821,7 +842,10 @@
         maybeOpenFromQuery();
       })
       .catch(function (err) {
-        setText("mem-status", "读取失败：" + err.message);
+        if (request !== MEM_REQUEST) return;
+        setText("mem-binding", err.message === "403" ? "访问受限，请在运行 AstrBot 的电脑上打开本机面板" : "暂时无法读取绑定状态");
+        setText("mem-status", "读取失败，可刷新重试");
+        $("#mem-guide").open = true;
       });
   }
 
@@ -896,7 +920,7 @@
     var list = filteredMemory();
     var shown = list.slice(0, MEM_SHOWN);
     setText("mem-shown", "显示 " + shown.length + " / " + list.length);
-    setText("mem-status", "只读导出");
+    setText("mem-status", "星图已更新");
     $("#mem-more").classList.toggle("hidden", list.length <= MEM_SHOWN);
 
     $("#mem-list").innerHTML = shown.map(function (item) {
@@ -916,7 +940,7 @@
     }).join("");
 
     if (!shown.length) {
-      $("#mem-list").innerHTML = '<div class="mem-empty">没有符合条件的记忆。</div>';
+      $("#mem-list").innerHTML = '<div class="mem-empty">' + ((MEM.items || []).length ? '没有符合条件的记忆。' : '这里还没有记忆。') + '</div>';
     }
   }
 

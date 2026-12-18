@@ -60,8 +60,10 @@ def tick(store: Store, now=None, templates=None, modules=None):
     state = store.read("rhythm/state.json", {}) or {}
     activity = state.get("activity") if isinstance(state.get("activity"), dict) else {}
     expected = activity.get("expected_end")
+    hobbies.account_activity(store, state, now, templates, mods)
+    state["_tick_at"] = max(float(state.get("_tick_at") or now), now)
     changed = False
-    if expected and now >= float(expected):
+    if (expected and now >= float(expected)) or (activity.get("id") == "idle" and not expected):
         old = activity.get("id") or "idle"
         history = state.get("history") if isinstance(state.get("history"), list) else []
         history = history[-48:] + [{"id": old, "to": int(now)}]
@@ -87,6 +89,8 @@ def tick(store: Store, now=None, templates=None, modules=None):
             "text": "%s -> %s" % (old, new_id),
         })
         changed = True
+    else:
+        store.write("rhythm/state.json", state)
 
     mood = store.read("mood.json", {}) or {}
     value = mood.get("value")
@@ -108,12 +112,6 @@ def tick(store: Store, now=None, templates=None, modules=None):
         current_id = str((state_now.get("activity") or {}).get("id") or "")
         if mods.get("body", True):
             body.advance(store, now, templates, activity_id=current_id)
-        last_tick = float(state_now.get("_tick_at") or now)
-        minutes = max(0.0, (now - last_tick) / 60.0)
-        state_now["_tick_at"] = int(now)
-        store.write("rhythm/state.json", state_now)
-        if mods.get("hobbies", True):
-            hobbies.advance(store, current_id, minutes, now, templates)
         if mods.get("relation", True):
             relation.check_broken(store, now, templates)
     except Exception:  # noqa: BLE001 - these layers must never stop the world

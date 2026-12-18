@@ -6,30 +6,21 @@
 
 | `memory_backend` | 行为 | 数据放哪 |
 |---|---|---|
-| `core`（默认） | 包内记忆核心：SQLite + FTS5/BM25（可选 FAISS 向量） | `plugin_data/astrbot_plugin_companion/memory/memory.db` |
+| `core`（默认） | 包内记忆核心：SQLite + FTS5/BM25（可选 FAISS 向量） | 插件数据目录下 `memory/owners/<账号摘要>/memory.db`（已认领的旧库使用原路径） |
 | `http` | 调外部记忆服务 `memory_url` | 你自己服务那边 |
 | `none` | 关闭 | 不建库 |
 
 **永远不碰 AstrBot 自己的记忆库，也不碰任何 `livingmemory.db`。** 每个安装一份自己的库。
 
-## 首次启动
+## 绑定与星图
 
-- 建空库（`memory.db` + WAL）；
-- `demo_mode = true`（默认）时写 6 条示例事实，面板「记忆」页立刻有星图；
-- 同时把库导出成 `exports/memory_export.json`（面板读的就是这个文件）。
+在 AstrBot WebUI 打开插件管理，选择「予其真实 · 伴侣引擎」的配置。在 `owner_ids` 填入一个平台账号 ID，开启 `memory_enabled` 和 `chat_memory`，使用 `memory_backend=core`，保存并重载。星图会显示绑定状态、脱敏账号与最近一次成功写入的时间。空名单或多账号配置会暂停内置记忆。未绑定时的示例数据有单独标识。
 
-## 检索
+绑定账号在私聊中明确说出事实、偏好或计划后，插件抽取陈述并按消息 ID 去重。星图读取该账号库中的有效记忆，聊到相关话题时按预算召回。
 
-- 默认 **FTS5 + BM25 关键词检索**，中文用 jieba 分词；
-- 没装 jieba 时退化为字符切分，**不会报错**；
-- 装了 `faiss` + `numpy` 且配置了嵌入服务，才启用向量检索；否则跳过；
-- 服务/库出任何问题，`recall()` 只返回空，不会卡住回话。
+### 从旧版升级
 
-## 写入
-
-- 主人私聊（`chat_memory = true` 且距上次 ≥ `chat_memory_interval` 秒）会写一条；
-- 同时写进 `exports/memory_export.json` 和内置库；
-- 软删除：`forget(id)` 只把状态标成 `archived`，不物理删。
+切换主人账号会切换数据目录，切回原账号可以继续使用原有记忆。旧版共用库没有主人标记。管理员确认旧库的原主人后，在 `legacy_memory_owner_id` 填其原 ID 并重载。只需认领一次。升级前可停插件备份整个插件数据目录。
 
 ## 依赖（requirements.txt）
 

@@ -28,8 +28,8 @@
     <button class="nav-btn" id="open-sim" title="模拟：自检 / 实验">
       <span class="nav-play"></span>模拟
     </button>
-    <button class="nav-btn" id="open-memory" title="打开记忆（只读导出；管理只写队列）">
-      <span class="nav-ico"></span>记忆 <b id="mem-count">—</b>
+    <button class="nav-btn" id="open-memory" title="查看记忆星图、绑定账号和最近写入">
+      <span class="nav-ico"></span>记忆星图 <b id="mem-count">—</b>
     </button>
     <button class="switch" id="mask-toggle" aria-pressed="true" title="上镜模式：遮住欲望、今天她与记忆原文；本机可切换完整模式">
       <span class="switch-track"><span class="switch-knob"></span></span>
@@ -165,11 +165,20 @@
         <span class="switch-track"><span class="switch-knob"></span></span>
         <span class="switch-text" id="memory-mask-label">上镜模式</span>
       </button>
-      <button class="mem-back" id="mem-refresh">重读导出</button>
+      <button class="mem-back" id="mem-refresh">刷新星图</button>
       <div class="mem-export" id="mem-export">—</div>
     </div>
   </header>
 
+  <section class="mem-binding" aria-label="记忆绑定">
+    <div role="status"><strong id="mem-binding">正在读取绑定状态…</strong> · <span id="mem-source">来源待确认</span> · 最近成功写入 <span id="mem-write">—</span></div>
+    <details id="mem-guide"><summary>如何配置主人私聊记忆？</summary>
+      <ol><li>登录 AstrBot WebUI，打开「插件」→「已安装」→「予其真实 · 伴侣引擎」→「配置」。</li>
+        <li>在「主人的用户 ID」（owner_ids）填一个要绑定的私聊账号。选择插件模式（source_mode=plugin）和内置记忆（memory_backend=core），开启自动回忆（memory_enabled）和聊天记忆（chat_memory）。</li>
+        <li>如果提示选择平台，到 WebUI 的「消息平台」查看对应的机器人实例 ID，填入 owner_platform_id。若旧记忆库需要认领，先确认旧库只属于这个账号，再填写 legacy_memory_owner_id。</li>
+        <li>保存配置并重载插件。用绑定账号私聊机器人，告诉它一条希望记住的事实。等回复后点「刷新星图」，查看最近成功写入时间。</li></ol>
+    </details>
+  </section>
   <div class="mem-body">
     <aside class="mem-side">
       <div class="mem-filters">
@@ -454,7 +463,7 @@
 
 <footer class="foot">
   <div class="foot-left">
-    <span class="shield"></span>只读 · 127.0.0.1:8765 · 不写她的状态文件
+    <span class="shield"></span>本机面板 · 绑定配置请在 AstrBot WebUI 管理
   </div>
   <div class="foot-right">
     <span id="fresh-state">状态 —</span>

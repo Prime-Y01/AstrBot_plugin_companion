@@ -35,6 +35,7 @@ from .engine.paths import (
     resolve_path,
 )
 from .engine.store import Store
+from .memory import binding
 
 try:
     from .memory.hooks import MemoryHooks
@@ -106,12 +107,13 @@ class CompanionPlugin(Star):
             "subtitle": "COMPANION · STATE",
             "pronoun": self.pronoun,
         }
+        self.templates['_persona_name'] = self.profile['her_name']
         raw_owner_ids = str(self.cfg.get("owner_ids") or "")
-        self.owner_ids = {
+        self.owner_ids = tuple(dict.fromkeys(
             part.strip()
             for part in raw_owner_ids.replace(";", ",").split(",")
             if part.strip()
-        }
+        ))
         self.chat_events = bool(self.cfg.get("chat_events", True))
         self.chat_owner_only = bool(self.cfg.get("chat_owner_only", True))
         self.chat_private_only = bool(self.cfg.get("chat_private_only", True))
@@ -169,28 +171,38 @@ class CompanionPlugin(Star):
         # 内置记忆：自己的 SQLite，落在 plugin_data/memory，不碰 AstrBot 记忆库
         self.memory_core = None
         backend = str(self.cfg.get("memory_backend") or "core").strip().lower()
-        if self.features["memory"] and backend == "core" and MemoryCore is not None:
+        demo = bool(self.cfg.get("demo_mode", True))
+        self.binding = binding.describe(self.owner_ids, self.enabled and self.features['memory'],
+                                        backend, source_mode == 'external', demo)
+        self.owner_platform = str(self.cfg.get('owner_platform_id') or '').strip()
+        if self.binding['status'] == 'bound' and not self.owner_platform:
+            try:
+                platforms = [p['id'] for p in context.get_config().get('platform', [])
+                             if p.get('enable') and p.get('id')]
+            except (AttributeError, TypeError, KeyError):
+                platforms = []
+            if len(platforms) == 1:
+                self.owner_platform = str(platforms[0])
+            else:
+                self.binding.update(status='platform_required', source='none', owner_mask='')
+        if self.binding['status'] == 'bound' and MemoryCore is not None:
             mem_dir = resolve_path(
                 self.cfg.get("memory_dir"), "", self.plugin_dir / "memory", base=self.plugin_dir
             )
             try:
-                self.memory_core = MemoryCore(
-                    mem_dir, demo=bool(self.cfg.get("demo_mode", True))
-                )
-                self.memory_core.refresh_export(self.store.path("exports/memory_export.json"))
-                logger.info("[companion] memory core ready: %s (%s facts)",
-                            mem_dir, self.memory_core.count())
+                directory = binding.owner_directory(mem_dir, self.owner_ids[0],
+                    str(self.cfg.get('legacy_memory_owner_id') or '').strip(), platform=self.owner_platform)
+                self.memory_core = MemoryCore(directory, demo=False)
             except Exception as exc:  # noqa: BLE001
                 logger.warning("[companion] memory core failed: %s", exc)
                 self.memory_core = None
 
         self.memory_hooks = None
-        owner_first = next(iter(self.owner_ids), "")
-        if self.memory_core is not None and MemoryHooks is not None and owner_first:
+        if self.memory_core is not None and MemoryHooks is not None:
             try:
                 self.memory_hooks = MemoryHooks(
                     str(self.memory_core.db_path),
-                    owner_first,
+                    self.owner_ids[0],
                     {
                         "memory_enabled": bool(self.cfg.get("memory_enabled", True)),
                         "memory_budget_tokens": int(self.cfg.get("memory_budget_tokens") or 256),
@@ -203,21 +215,26 @@ class CompanionPlugin(Star):
                             self.cfg.get("memory_embedding_model") or "BAAI/bge-m3"),
                     },
                 )
-                logger.info("[companion] memory hooks ready (owner=%s)", owner_first)
+                logger.info("[companion] memory hooks ready")
             except Exception as exc:  # noqa: BLE001
                 logger.warning("[companion] memory hooks failed: %s", exc)
                 self.memory_hooks = None
-        elif self.memory_core is not None:
-            logger.info("[companion] memory hooks idle: set owner_ids to enable auto recall")
+        if self.binding['status'] == 'bound' and self.memory_hooks is None:
+            self.binding.update(status='unavailable', source='none')
 
         if not self.external:
-            demo = bool(self.cfg.get("demo_mode", True))
             seed(self.state_dir, demo=demo, profile=self.profile,
-                 features=self.features, templates=self.templates)
+                 features=self.features, templates=self.templates, seed_memory=False)
         self.plugin_store.write("panel_profile.json", {
             "profile": self.profile,
             "features": self.features,
+            "binding": self.binding,
+            "bound_db": str(self.memory_core.db_path) if self.memory_hooks else None,
+            "external_export": self.external,
         })
+        if callable(getattr(context, 'register_web_api', None)):
+            context.register_web_api('/' + PLUGIN_NAME + '/memory-binding', self.binding_status,
+                                     ['GET'], 'Read masked memory binding status')
 
         if not self.enabled:
             logger.info("[companion] disabled by config")
@@ -243,6 +260,16 @@ class CompanionPlugin(Star):
             PANEL_HOST,
             self.port,
         )
+
+    async def binding_status(self):
+        public = dict(self.binding)
+        if self.memory_hooks:
+            try:
+                public['last_write_at'], _ = binding.read_core(self.memory_core.db_path)
+            except Exception:
+                public.update(status='unavailable', source='none')
+        port = self.port if self._panel and self._panel.poll() is None else None
+        return {'status': 'ok', 'data': {'binding': public, 'panel_port': port}}
 
     def _start_panel(self):
         panel = Path(__file__).resolve().parent / "panel" / "server.py"
@@ -324,28 +351,19 @@ class CompanionPlugin(Star):
             if not text_value or text_value.startswith("/"):
                 return
             with self._engine_lock:
-                result = engine_on_message(
+                engine_on_message(
                     self.store,
                     text_value,
                     is_owner=is_owner,
                     now=time.time(),
                     # 记忆由 hooks 统一写入，旧路径关掉避免双写
-                    remember=self.chat_memory and self.memory_hooks is None,
+                    remember=False,
                     growth=self.chat_growth and self.modules["growth"],
                     modules=self.modules,
                     memory_interval=self.chat_memory_interval,
                     templates=self.templates,
-                    memory_core=self.memory_core,
+                    memory_core=None,
                 )
-            if result.get("memory"):
-                logger.debug("[companion] chat memory +1")
-            if self.memory_core is not None and result.get("memory"):
-                try:
-                    self.memory_core.refresh_export(
-                        self.store.path("exports/memory_export.json")
-                    )
-                except Exception:  # noqa: BLE001
-                    pass
         except Exception as exc:  # noqa: BLE001
             logger.warning("[companion] chat bridge: %s", exc)
 
@@ -370,7 +388,7 @@ class CompanionPlugin(Star):
                 )
                 if tone:
                     inject.apply(req, tone)
-            if self.memory_hooks is not None:
+            if self.memory_hooks is not None and event.get_platform_id() == self.owner_platform:
                 # 记忆接口自己往 req 追加一段，只调用一次，勿再拼接
                 await self.memory_hooks.recall(event, req)
         except Exception as exc:  # noqa: BLE001 - 注入失败不能挡住回复
@@ -400,10 +418,11 @@ class CompanionPlugin(Star):
     @filter.on_llm_response()
     async def remember_reply(self, event: AstrMessageEvent, resp) -> None:
         """回复完成后，从主人私聊里记一条陈述；群聊和非主人不写。"""
-        if self.memory_hooks is None:
+        if self.memory_hooks is None or not self.chat_memory or not self.enabled:
             return
         try:
-            await self.memory_hooks.remember(event, resp)
+            if event.get_platform_id() == self.owner_platform:
+                await self.memory_hooks.remember(event, resp)
         except Exception as exc:  # noqa: BLE001 - 记忆失败不能影响回复
             logger.warning("[companion] memory remember: %s", exc)
 

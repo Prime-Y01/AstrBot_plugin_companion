@@ -350,7 +350,7 @@ def _seed_empty_state(store, now, templates=None):
     })
 
 
-def seed(data_dir, demo=True, now=None, profile=None, features=None, templates=None):
+def seed(data_dir, demo=True, now=None, profile=None, features=None, templates=None, seed_memory=True):
     """Create missing files only; safe to call on every plugin start."""
     store = Store(data_dir)
     now = time.time() if now is None else float(now)
@@ -358,6 +358,8 @@ def seed(data_dir, demo=True, now=None, profile=None, features=None, templates=N
         store.path(rel).mkdir(parents=True, exist_ok=True)
 
     profile_payload = json.loads(json.dumps(DEFAULT_PROFILE))
+    if seed_memory and demo:
+        profile_payload['binding'] = {'status': 'unbound', 'source': 'demo', 'owner_mask': '', 'last_write_at': None}
     if isinstance(profile, dict):
         profile_payload["profile"].update({key: str(value) for key, value in profile.items() if value})
     if isinstance(features, dict):
@@ -370,8 +372,10 @@ def seed(data_dir, demo=True, now=None, profile=None, features=None, templates=N
         _seed_empty_state(store, now, templates)
     _seed_emotion(store, now, demo)
     _seed_life(store, now, demo)
-    _seed_memories(store, now, demo)
-    _seed_growth(store, now, demo)
+    if seed_memory:
+        _seed_memories(store, now, demo)
+    if profile_payload["features"].get("growth", True):
+        _seed_growth(store, now, demo)
     day = datetime.fromtimestamp(now).strftime("%Y-%m-%d")
     timeline = store.path("timeline") / (day + ".jsonl")
     if not timeline.exists():
