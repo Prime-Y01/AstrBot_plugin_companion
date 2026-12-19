@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>角色模板</title>
+<style>
+:root { font: 15px/1.6 system-ui, "Microsoft YaHei", sans-serif; color: #1f2a24; background: #f6f5ef; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-width: 62rem; margin: auto; padding: 1.2rem clamp(.8rem, 3vw, 2rem) 3rem; }
+header, .bar { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; }
+header { justify-content: space-between; margin-bottom: .4rem; }
+h1 { font-size: 1.5rem; margin: 0; }
+p.lead { margin: .3rem 0 1rem; color: #52615b; }
+.note { font-size: .86rem; color: #52615b; margin: .25rem 0 .7rem; }
+.tabs { display: flex; gap: .35rem; flex-wrap: wrap; border-bottom: 1px solid #cdd6d0; padding-bottom: .5rem; margin-bottom: 1rem; }
+.tabs button { border: 1px solid transparent; background: transparent; padding: .45rem .85rem; border-radius: .45rem; cursor: pointer; font: inherit; }
+.tabs button[aria-selected="true"] { background: #e2efe9; border-color: #277970; color: #13504a; font-weight: 600; }
+.tabs .unsaved::after { content: " ●"; color: #b45309; }
+.field { margin: .55rem 0; }
+.field > label, .field > .label { display: block; font-weight: 600; font-size: .9rem; color: #2a3c33; }
+.field input[type=text], .field input[type=number], .field textarea { width: 100%; max-width: 46rem; font: inherit; padding: .35rem .5rem; border: 1px solid #b9c7be; border-radius: .35rem; background: #fff; }
+.field textarea { resize: vertical; min-height: 3.4rem; }
+.field input[type=number] { max-width: 14rem; }
+.field textarea.invalid { border-color: #b42318; background: #fff3f0; }
+.field .hint { font-size: .8rem; color: #6a7a71; }
+fieldset.group { border: 1px solid #d4ddd7; border-radius: .5rem; padding: .5rem .85rem .8rem; margin: .7rem 0; background: #fbfcf9; }
+fieldset.group > legend { font-weight: 650; padding: 0 .3rem; color: #244037; }
+.card { border: 1px dashed #b9c7be; border-radius: .45rem; padding: .35rem .75rem .65rem; margin: .6rem 0; background: #fff; }
+.card-head { display: flex; justify-content: space-between; align-items: center; font-size: .85rem; color: #52615b; }
+button.act { font: inherit; cursor: pointer; padding: .25rem .65rem; border-radius: .35rem; border: 1px solid #b9c7be; background: #fff; }
+button.primary { background: #277970; color: #fff; border-color: #277970; }
+button.danger { color: #8c2f1f; }
+button:disabled { opacity: .55; cursor: default; }
+.foot { position: sticky; bottom: 0; background: #f6f5ef; border-top: 1px solid #cdd6d0; padding: .7rem 0; margin-top: 1rem; }
+#status { min-height: 1.4rem; margin-top: .4rem; white-space: pre-wrap; }
+#status.err { color: #a42616; }
+#status.ok { color: #17634f; }
+.warn { background: #fff4dc; border-left: 3px solid #b45309; padding: .4rem .7rem; margin-bottom: .7rem; white-space: pre-wrap; }
+.empty { color: #6a7a71; font-style: italic; }
+</style>
+</head>
+<body><main>
+<header>
+  <div><h1>角色模板</h1></div>
+  <button class="act" id="refresh" type="button">重新读取</button>
+</header>
+<p class="lead">六张表决定插件显示的资料，以及作息、情绪、关系和爱好的运行规则。角色是谁、平时怎么说话，仍以 AstrBot 的人格设置为准。</p>
+<p class="note" id="source-note"></p>
+<div id="warnings"></div>
+<div class="tabs" role="tablist" id="tabs"></div>
+<form id="form" autocomplete="off" onsubmit="return false"></form>
+<div class="foot">
+  <div class="bar">
+    <button class="act primary" id="save" type="button">保存当前表并生效</button>
+    <button class="act danger" id="reset" type="button">恢复当前表默认值</button>
+  </div>
+  <div id="status" role="status" aria-live="polite"></div>
+  <div class="note">保存前会检查字段类型；改动前的文件会自动备份到插件数据目录的 persona_backups/。保存后立即重载，无需重启。</div>
+</div>
+</main>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const TAB_LABELS = { example: "人物", emotion: "情绪", relation: "关系", body: "身体", proactive: "主动联系", hobbies: "爱好与成长" };
+const TAB_HINTS = {
+  example: "名字、称呼、性别、说话风格等面板资料。说话口吻仍由 AstrBot 人格设置决定。",
+  emotion: "有哪些情绪、多久平复、什么话会触发；effects 里的数字是强度增量，0～1。",
+  relation: "什么算承诺、失约怎么算、闹别扭几轮、怎么和好。",
+  body: "体力曲线、可选周期模块（默认关）、生病概率和能不能拒绝。",
+  proactive: "只决定要不要主动联系；实际发送需要另装主动消息插件。",
+  hobbies: "手里能同时有几件事、每件事分几步、每步累计多久。完成后自动记入成长。"
+};
+let files = {};
+let working = {};
+let dirty = new Set();
+let current = "example";
+let busy = false;
+const clone = v => JSON.parse(JSON.stringify(v));
+const dec = v => (v && typeof v === "object" && !Array.isArray(v)) ? Object.fromEntries(Object.entries(v).filter(([k]) => !k.startsWith("_"))) : v;
+
+function setStatus(text, cls) { const el = byId("status"); el.textContent = text || ""; el.className = cls || ""; }
+
+function el(tag, attrs, ...children) {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") node.className = v;
+    else if (k.startsWith("on")) node[k] = v;
+    else node.setAttribute(k, v);
+  }
+  for (const child of children) {
+    if (child == null) continue;
+    node.append(child instanceof Node ? child : document.createTextNode(String(child)));
+  }
+  return node;
+}
+
+function primitiveEditor(value, update, multiline) {
+  if (typeof value === "boolean") {
+    const cb = el("input", { type: "checkbox" }); cb.checked = value;
+    cb.addEventListener("change", () => update(cb.checked));
+    return el("label", {}, cb, " 开启");
+  }
+  if (typeof value === "number") {
+    const input = el("input", { type: "number", step: "any" }); input.value = String(value);
+    input.addEventListener("input", () => { const n = Number(input.value); if (input.value.trim() !== "" && Number.isFinite(n)) update(n); });
+    return input;
+  }
+  if (typeof value === "string") {
+    const long = multiline || value.length > 46 || value.includes("\n");
+    const input = el(long ? "textarea" : "input", long ? { rows: "3" } : { type: "text" });
+    input.value = value; input.addEventListener("input", () => update(input.value));
+    return input;
+  }
+  return null;
+}
+
+function jsonEditor(value, update) {
+  const ta = el("textarea", { rows: "3", spellcheck: "false", "aria-label": "JSON" });
+  ta.value = JSON.stringify(value);
+  ta.addEventListener("input", () => {
+    try { const parsed = JSON.parse(ta.value); update(parsed); ta.classList.remove("invalid"); }
+    catch (_) { ta.classList.add("invalid"); }
+  });
+  return ta;
+}
+
+function arrayEditor(arr, update, path) {
+  const box = el("div", { class: "array-edit" });
+  if (arr.length === 0) box.append(el("div", { class: "empty" }, "目前没有条目。点下面的按钮添加。"));
+  arr.forEach((item, index) => {
+    if (item && typeof item === "object" && !Array.isArray(item)) {
+      const card = el("div", { class: "card" });
+      const head = el("div", { class: "card-head" }, el("span", {}, "第 " + (index + 1) + " 项"));
+      const del = el("button", { type: "button", class: "act danger" }, "删除");
+      del.addEventListener("click", () => { arr.splice(index, 1); update(arr); renderForm(); markDirty(); });
+      head.append(del); card.append(head);
+      card.append(objectFields(item, path.concat(index)));
+      box.append(card);
+    } else {
+      const row = el("div", { class: "card" });
+      const prim = primitiveEditor(item, v => { arr[index] = v; });
+      if (prim) { row.append(prim); box.append(row); }
+      else { const je = jsonEditor(item, v => { arr[index] = v; }); row.append(je); box.append(row); }
+    }
+  });
+  const add = el("button", { type: "button", class: "act" }, "+ 添加一条");
+  add.addEventListener("click", () => {
+    let sample;
+    if (arr.length && arr[arr.length - 1] && typeof arr[arr.length - 1] === "object" && !Array.isArray(arr[arr.length - 1])) sample = clone(arr[arr.length - 1]);
+    else if (arr.length) sample = typeof arr[arr.length - 1];
+    else sample = "";
+    arr.push(sample); update(arr); renderForm(); markDirty();
+  });
+  box.append(add);
+  return box;
+}
+
+function field(key, value, holder, path) {
+  const wrap = el("div", { class: "field" });
+  wrap.append(el("label", {}, key));
+  const update = v => { holder[key] = v; };
+  if (value !== null && typeof value === "object" && !Array.isArray(value)) {
+    wrap.className = "field";
+    wrap.append(objectFields(value, path));
+    return wrap;
+  }
+  if (Array.isArray(value)) {
+    if (value.length && (value.some(x => x === null || typeof x !== "object"))) {
+      if (value.every(x => typeof x === "string" || typeof x === "number")) {
+        const ta = el("textarea", { rows: String(Math.min(8, Math.max(2, value.length))), spellcheck: "false" });
+        ta.value = value.join("\n");
+        ta.addEventListener("input", () => {
+          const lines = ta.value.split("\n").map(s => s.trim()).filter(Boolean);
+          holder[key] = value.some(x => typeof x === "number") ? lines.map(Number).filter(Number.isFinite) : lines;
+        });
+        wrap.append(ta);
+        return wrap;
+      }
+    }
+    if (value.length === 0 || value.every(x => x && typeof x === "object" && !Array.isArray(x))) {
+      wrap.append(arrayEditor(value, v => { holder[key] = v; }, path.concat(key)));
+      return wrap;
+    }
+    wrap.append(jsonEditor(value, update));
+    return wrap;
+  }
+  const prim = primitiveEditor(value, update, key === "reply_style" || key === "one_line");
+  if (prim) wrap.append(prim); else wrap.append(jsonEditor(value, update));
+  return wrap;
+}
+
+function objectFields(obj, path) {
+  const fragment = document.createDocumentFragment();
+  const keys = Object.keys(obj).filter(k => !k.startsWith("_"));
+  if (!keys.length) fragment.append(el("div", { class: "empty" }, "（没有可编辑字段）"));
+  for (const key of keys) fragment.append(field(key, obj[key], obj, path.concat(key)));
+  return fragment;
+}
+
+function renderTabs() {
+  const tabs = byId("tabs"); tabs.innerHTML = "";
+  for (const name of Object.keys(TAB_LABELS)) {
+    const btn = el("button", { type: "button", role: "tab", "aria-selected": String(name === current) }, TAB_LABELS[name]);
+    if (dirty.has(name)) btn.classList.add("unsaved");
+    btn.addEventListener("click", () => { current = name; renderTabs(); renderForm(); });
+    tabs.append(btn);
+  }
+}
+
+function renderForm() {
+  const form = byId("form"); form.innerHTML = "";
+  const data = working[current];
+  if (!data) { form.append(el("div", { class: "empty" }, "没有读取到这张表。")); return; }
+  form.append(el("h2", {}, TAB_LABELS[current]), el("p", { class: "note" }, TAB_HINTS[current]));
+  form.append(objectFields(data, [current]));
+  const source = files[current] && files[current].source === "user" ? "正在使用你的自定义版本" : "正在使用随包默认版本";
+  byId("source-note").textContent = "当前：" + TAB_LABELS[current] + " · " + source + "。修改保存在插件数据目录，原始文件有备份。";
+}
+
+function markDirty() { dirty.add(current); byId("save").disabled = busy; byId("reset").disabled = busy; renderTabs(); }
+
+function adopt(response) {
+  if (!response || response.status !== "ok") throw new Error((response && response.message) || "接口返回异常");
+  const data = response.data;
+  files = {}; working = {}; dirty.clear();
+  for (const [name, item] of Object.entries(data.files || {})) { files[name] = item; working[name] = clone(item.data); }
+  if (!working[current]) current = Object.keys(working)[0] || "example";
+  const warn = byId("warnings"); warn.innerHTML = "";
+  for (const text of data.warnings || []) warn.append(el("div", { class: "warn" }, text));
+  renderTabs(); renderForm();
+}
+
+async function load(showStatus) {
+  busy = true; byId("refresh").disabled = true; byId("save").disabled = true; byId("reset").disabled = true;
+  try { adopt(await window.AstrBotPluginView.apiGet("templates")); if (showStatus) setStatus("已读取最新模板。", "ok"); }
+  catch (err) { setStatus("读取失败：" + (err && err.message ? err.message : err) + "。请确认已用管理员账号登录 AstrBot，并重载插件后重试。", "err"); }
+  finally { busy = false; byId("refresh").disabled = false; byId("save").disabled = false; byId("reset").disabled = false; }
+}
+
+async function save() {
+  if (busy) return;
+  busy = true; byId("save").disabled = true; byId("reset").disabled = true; setStatus("正在检查并保存…", "");
+  try {
+    const res = await window.AstrBotPluginView.apiPost("templates", { action: "save", name: current, data: working[current] });
+    if (!res || res.status !== "ok") throw new Error((res && res.message) || "保存失败");
+    const bk = res.data && res.data.backup ? "\n原文件备份：" + res.data.backup : "";
+    files[current] = { data: clone(working[current]), source: "user" };
+    dirty.delete(current); renderTabs(); renderForm();
+    setStatus("已保存「" + TAB_LABELS[current] + "」并立即生效，无需重启。" + bk, "ok");
+  } catch (err) { setStatus("没有保存：" + (err && err.message ? err.message : err), "err"); }
+  finally { busy = false; byId("save").disabled = false; byId("reset").disabled = false; }
+}
+
+async function resetCurrent() {
+  if (busy) return;
+  if (!window.confirm("恢复「" + TAB_LABELS[current] + "」为随包默认值？当前自定义版本会先备份，之后仍可在插件数据目录的 persona_backups/ 找回。")) return;
+  busy = true; setStatus("正在恢复默认…", "");
+  try {
+    const res = await window.AstrBotPluginView.apiPost("templates", { action: "reset", name: current });
+    if (!res || res.status !== "ok") throw new Error((res && res.message) || "恢复失败");
+    const fresh = await window.AstrBotPluginView.apiGet("templates");
+    if (!fresh || fresh.status !== "ok") throw new Error("已恢复默认，但重新读取失败，请点「重新读取」");
+    files[current] = fresh.data.files[current];
+    working[current] = clone(files[current].data);
+    dirty.delete(current); renderTabs(); renderForm();
+    setStatus("「" + TAB_LABELS[current] + "」已恢复默认并生效。" + (res.data && res.data.backup ? "\n备份：" + res.data.backup : ""), "ok");
+  } catch (err) { setStatus("没有恢复：" + (err && err.message ? err.message : err), "err"); }
+  finally { busy = false; byId("save").disabled = false; byId("reset").disabled = false; }
+}
+
+byId("save").addEventListener("click", save);
+byId("reset").addEventListener("click", resetCurrent);
+byId("refresh").addEventListener("click", () => { if (dirty.size && !window.confirm("有未保存的修改，重新读取会丢弃它们。继续？")) return; load(true); });
+byId("form").addEventListener("input", markDirty);
+byId("form").addEventListener("change", markDirty);
+window.addEventListener("load", () => load(false));
+</script>
+</body></html>

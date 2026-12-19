@@ -28,6 +28,7 @@ from .engine import inject
 from .engine import intimacy as intimacy_mod
 from .engine import modules as modules_mod
 from .engine import template as persona_templates
+from .engine import template_edit
 from .engine.paths import (
     ENV_DATA_DIR,
     ENV_EXTERNAL_DATA_DIR,
@@ -235,6 +236,10 @@ class CompanionPlugin(Star):
         if callable(getattr(context, 'register_web_api', None)):
             context.register_web_api('/' + PLUGIN_NAME + '/memory-binding', self.binding_status,
                                      ['GET'], 'Read masked memory binding status')
+            context.register_web_api('/' + PLUGIN_NAME + '/templates', self.templates_get,
+                                     ['GET'], 'Read persona templates')
+            context.register_web_api('/' + PLUGIN_NAME + '/templates', self.templates_save,
+                                     ['POST'], 'Validate and save persona templates (admin)')
 
         if not self.enabled:
             logger.info("[companion] disabled by config")
@@ -270,6 +275,84 @@ class CompanionPlugin(Star):
                 public.update(status='unavailable', source='none')
         port = self.port if self._panel and self._panel.poll() is None else None
         return {'status': 'ok', 'data': {'binding': public, 'panel_port': port}}
+
+    def _templates_allowed(self):
+        """Only the signed-in dashboard administrator may edit templates."""
+        try:
+            from astrbot.api.web import request as web_request
+
+            dashboard = self.context.get_config().get("dashboard") or {}
+            admin = str(dashboard.get("username") or "")
+            return bool(admin and web_request.username == admin
+                        and web_request.plugin_name == PLUGIN_NAME)
+        except Exception:  # noqa: BLE001
+            return False
+
+    async def templates_get(self):
+        if not self._templates_allowed():
+            return {'status': 'error', 'message': '请使用管理员账号登录 AstrBot。'}
+        try:
+            pkg = Path(__file__).resolve().parent / "templates" / "persona"
+            data = template_edit.snapshot(self.plugin_dir, pkg)
+            data["dir"] = str(self.persona_dir)
+            return {'status': 'ok', 'data': data}
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("[companion] templates read failed: %s", exc)
+            return {'status': 'error', 'message': f'读取模板失败：{exc}'}
+
+    async def templates_save(self):
+        if not self._templates_allowed():
+            return {'status': 'error', 'message': '请使用管理员账号登录 AstrBot。'}
+        from astrbot.api.web import request as web_request
+        try:
+            payload = await web_request.json()
+        except Exception:  # noqa: BLE001
+            return {'status': 'error', 'message': '需要 JSON 请求。'}
+        if not isinstance(payload, dict) or payload.get("action") not in ("save", "reset"):
+            return {'status': 'error', 'message': '无效的操作。'}
+        name = payload.get("name")
+        try:
+            template_edit._safe_name(name)
+            pkg = Path(__file__).resolve().parent / "templates" / "persona"
+            with self._engine_lock:
+                if payload["action"] == "save":
+                    result = template_edit.apply(self.plugin_dir, pkg, edits={name: payload.get("data")})
+                else:
+                    result = template_edit.apply(self.plugin_dir, pkg, reset=[name])
+                self._reload_templates()
+        except template_edit.InvalidTemplate as exc:
+            return {'status': 'error', 'message': str(exc)}
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("[companion] templates save failed: %s", exc)
+            return {'status': 'error', 'message': f'保存失败，原文件未替换：{exc}'}
+        logger.info("[companion] persona template saved: %s", name)
+        return {'status': 'ok', 'data': {**result, 'name': name}}
+
+    def _reload_templates(self):
+        """Hot-reload the effective templates without restarting the bot."""
+        pkg = Path(__file__).resolve().parent / "templates" / "persona"
+        user = self.plugin_dir / "persona"
+        self.persona_dir = user if (user / "example.json").is_file() else pkg
+        fresh = persona_templates.load(self.persona_dir)
+        if fresh.get("_warnings"):
+            raise template_edit.InvalidTemplate("；".join(fresh["_warnings"]))
+        self.pronoun = persona_templates.pronoun(fresh)
+        self.profile["her_name"] = persona_templates.resolve_name(self.cfg, fresh)
+        self.profile["pronoun"] = self.pronoun
+        fresh["_persona_name"] = self.profile["her_name"]
+        # Keep the same dict object: the heartbeat thread holds this reference.
+        self.templates.clear()
+        self.templates.update(fresh)
+        self.plugin_store.write("panel_profile.json", {
+            "profile": self.profile,
+            "features": self.features,
+            "binding": self.binding,
+            "bound_db": str(self.memory_core.db_path) if self.memory_hooks else None,
+            "external_export": self.external,
+        })
+        if self.modules.get("panel") and self._panel is not None and self._panel.poll() is None:
+            self._stop_panel()
+            self._start_panel()
 
     def _start_panel(self):
         panel = Path(__file__).resolve().parent / "panel" / "server.py"

@@ -11,8 +11,8 @@ habits all come from six JSON files:
     proactive.json  when it may speak first, how often, quiet hours
     hobbies.json    how many long-running projects, how they advance
 
-A user copies ``templates/persona`` into ``plugin_data/persona`` and edits the
-values; the code only reads them. Missing or broken files fall back to the
+The administrator page writes validated user copies into
+``plugin_data/astrbot_plugin_companion/persona``; the code only reads them. Missing or broken files fall back to the
 packaged defaults so the plugin never dies on a bad config.
 """
 

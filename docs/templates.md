@@ -15,11 +15,13 @@
 
 ## 放哪、怎么改
 
-1. 先跑一次插件，它会用包里自带的默认模板；
-2. 想改，把 `templates/persona/` 整个复制到 `plugin_data/persona/`，改那份；
-3. 重启插件（或面板上点「重载模板」）生效。
+装好插件后六张表已经自带默认值，开箱即用，不用先复制文件。
 
-优先级：`plugin_data/persona/` > 包内 `templates/persona/`。
+**在 AstrBot 里改**：用管理员账号登录 AstrBot WebUI → 插件管理 → 予其真实 · 伴侣引擎 → **角色模板**。六张表分页显示，可以直接逐项改；点「保存当前表并生效」即可，不用重启。保存前插件会检查字段类型，不合格不会写入；改动前的文件自动备份在插件数据目录的 `persona_backups/<时间>/`。点「恢复当前表默认值」会删掉这份表的自定义版本（同样先备份）。
+
+**手动改也可以**：把自己的版本放到 `plugin_data/astrbot_plugin_companion/persona/`，保留文件名；改完重启插件。页面保存后写入的也是这个目录。
+
+优先级：`plugin_data/astrbot_plugin_companion/persona/` > 包内 `templates/persona/`。
 
 ## 三个原则
 

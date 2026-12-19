@@ -74,7 +74,7 @@ AstrBot/data/plugin_data/astrbot_plugin_companion/
 | `proactive.json` | 除了判定开关/上限/安静时段，还管最低分与同话题窗口 |
 | `hobbies.json` | 手里几件事、每件事几步、被打断怎么接着算 |
 
-用法：把 `templates/persona/` 复制到 `plugin_data/persona/` 改那份（优先级更高），重启生效。
+默认六张表随包发布，装上就能用。想改字段，用管理员账号在 AstrBot WebUI 打开本插件的「角色模板」页逐项修改；保存时自动校验、备份并立即生效。
 字段说明见 [docs/templates.md](docs/templates.md)；主动消息怎么接见 [docs/proactive.md](docs/proactive.md)。
 
 > 别人装同一个插件，改自己的表，长出来的是他自己的角色——**不是这一个**。

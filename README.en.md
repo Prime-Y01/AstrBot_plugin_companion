@@ -135,8 +135,7 @@ Set identity, backstory and voice in AstrBot’s persona settings. Six JSON file
 | `proactive.json` | switch, daily cap, quiet hours, minimum score, same-topic window |
 | `hobbies.json` | long-running projects, steps, resuming after interruption |
 
-Copy the folder to `plugin_data/persona/` and edit that copy (it wins over the
-packaged defaults). Field reference: [docs/templates.md](docs/templates.md);
+The six default tables ship with the plugin. Edit them field by field in the administrator-only Templates page in AstrBot; saving validates, backs up and hot-reloads them. A manual copy under `plugin_data/astrbot_plugin_companion/persona/` also takes priority over the packaged defaults. Field reference: [docs/templates.md](docs/templates.md);
 wiring proactive sending: [docs/proactive.md](docs/proactive.md).
 
 ## Pick your modules (v0.6)
