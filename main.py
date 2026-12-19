@@ -511,6 +511,8 @@ class CompanionPlugin(Star):
 
     @filter.command("面板")
     async def panel_cmd(self, event: AstrMessageEvent):
+        if not self.enabled:
+            return
         """查看予其真实面板地址（仅主人）。"""
         if not event.is_admin():
             yield event.plain_result("面板只给主人看。")
@@ -528,6 +530,8 @@ class CompanionPlugin(Star):
 
     @filter.command("状态")
     async def state_cmd(self, event: AstrMessageEvent):
+        if not self.enabled:
+            return
         """查看角色此刻的状态（仅主人）。"""
         if not event.is_admin():
             yield event.plain_result("这个只给主人看。")
