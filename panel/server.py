@@ -1080,6 +1080,11 @@ def _memory_item(raw, recall_map):
         tag = str(tag).strip()
         if tag:
             tags.append(tag[:40])
+    raw_kind = raw.get("kind")
+    kind = str(raw_kind).strip() if raw_kind is not None else ""
+    kind_missing = not kind
+    if not kind:
+        kind = "未分类"
     return {
         "id": atom_id,
         "text": str(raw.get("text") or ""),
@@ -1095,7 +1100,8 @@ def _memory_item(raw, recall_map):
         "ts": sort_ts,
         "date": display_date,
         "time": display_time,
-        "kind": str(raw.get("kind") or "其他"),
+        "kind": kind,
+        "kind_missing": kind_missing,
         "tags": tags,
         "pinned": bool(refs.get("pinned")),
         "recall": int(recall_map.get(str(atom_id), 0) or 0),

@@ -1268,6 +1268,7 @@ h1 {
   color: var(--dim);
 }
 .stage-legend i { width: 5px; height: 5px; border-radius: 50%; }
+.stage-legend .legend-note { color: #8a6a2f; letter-spacing: 0.02em; }
 .stage-hint {
   position: absolute;
   left: 50%;

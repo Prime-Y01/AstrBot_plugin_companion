@@ -704,6 +704,8 @@
     "其他": "#7b8c98"
   };
   var KIND_ORDER = ["事实", "事件", "计划", "偏好", "关系", "其他"];
+  var FALLBACK_COLORS = ["#0a9f96", "#2f6feb", "#b8860b", "#b45fa8", "#7a5cd6", "#c25a7a", "#4b8f8c", "#8b6f47"];
+  var MEM_KIND_INFO = { fallback: false, missing: 0, kinds: [] };
 
   var NEB = {
     stars: [],
@@ -760,7 +762,33 @@
   }
 
   function kindColor(kind) {
-    return KIND_COLORS[kind] || KIND_COLORS["其他"];
+    return KIND_COLORS[kind] || null;
+  }
+
+  function fallbackColor(key) {
+    return FALLBACK_COLORS[hashStr(String(key)) % FALLBACK_COLORS.length];
+  }
+
+  function memoryKindInfo() {
+    var byKind = {};
+    var missing = 0;
+    (MEM && MEM.items || []).forEach(function (item) {
+      var kind = item.kind || "未分类";
+      byKind[kind] = (byKind[kind] || 0) + 1;
+      if (item.kind_missing || !item.kind) missing += 1;
+    });
+    var kinds = Object.keys(byKind);
+    return { byKind: byKind, kinds: kinds, missing: missing, fallback: kinds.length <= 1 };
+  }
+
+  function memoryItemColor(item) {
+    if (MEM_KIND_INFO.fallback) return fallbackColor(item.id);
+    return kindColor(item.kind) || fallbackColor("kind:" + item.kind);
+  }
+
+  function kindLegendColor(kind) {
+    if (MEM_KIND_INFO.fallback) return fallbackColor(kind);
+    return kindColor(kind) || fallbackColor("kind:" + kind);
   }
 
   function loadMemoryCount() {
@@ -851,15 +879,12 @@
 
   function initMemoryFilters() {
     var stats = MEM.stats || {};
-    var byKind = stats.by_kind || {};
-    var kinds = Object.keys(byKind).sort(function (a, b) {
+    var kindInfo = memoryKindInfo();
+    MEM_KIND_INFO = kindInfo;
+    var byKind = kindInfo.byKind;
+    var kinds = kindInfo.kinds.slice().sort(function (a, b) {
       return (byKind[b] || 0) - (byKind[a] || 0);
     });
-    if (!kinds.length) {
-      var seen = {};
-      (MEM.items || []).forEach(function (item) { seen[item.kind] = (seen[item.kind] || 0) + 1; });
-      kinds = Object.keys(seen);
-    }
     var html = '<button class="mem-kind-btn on" data-kind="全部">全部</button>';
     kinds.forEach(function (kind) {
       html += '<button class="mem-kind-btn" data-kind="' + esc(kind) + '">' + esc(kind) + " " + (byKind[kind] || "") + "</button>";
@@ -890,9 +915,19 @@
 
     var total = (MEM.items || []).length;
     $("#mem-stats").innerHTML = "共 <b>" + total + "</b> 条";
-    $("#stage-legend").innerHTML = kinds.map(function (kind) {
-      return '<span><i style="background:' + kindColor(kind) + '"></i>' + esc(kind) + "</span>";
-    }).join("");
+    var legend = $("#stage-legend");
+    if (legend) {
+      if (!total) {
+        legend.innerHTML = "";
+      } else if (kindInfo.fallback) {
+        var why = kindInfo.kinds.length === 1 && kindInfo.kinds[0] === "未分类" ? "导出缺少 kind" : "分类只有「" + kindInfo.kinds[0] + "」";
+        legend.innerHTML = '<span class="legend-note" title="仅作临时分色，不代表分类；导出恢复多分类后自动回到真实配色">临时分色 · 非分类（' + esc(why) + '）</span>';
+      } else {
+        legend.innerHTML = kinds.map(function (kind) {
+          return '<span><i style="background:' + kindLegendColor(kind) + '"></i>' + esc(kind) + "</span>";
+        }).join("") + (kindInfo.missing ? '<span class="legend-note">未分类按临时分色</span>' : "");
+      }
+    }
   }
 
   function filteredMemory() {
@@ -920,7 +955,7 @@
     var list = filteredMemory();
     var shown = list.slice(0, MEM_SHOWN);
     setText("mem-shown", "显示 " + shown.length + " / " + list.length);
-    setText("mem-status", "星图已更新");
+    setText("mem-status", MEM_KIND_INFO.fallback ? "星图已更新 · 临时分色（非分类）" : "星图已更新");
     $("#mem-more").classList.toggle("hidden", list.length <= MEM_SHOWN);
 
     $("#mem-list").innerHTML = shown.map(function (item) {
@@ -986,7 +1021,7 @@
         x: Math.cos(angle) * radius,
         y: y,
         z: Math.sin(angle) * radius,
-        color: kindColor(item.kind),
+        color: memoryItemColor(item),
         age: age,
         halo: (h % 29 === 0),
         px: 0, py: 0, pz: 0
@@ -1008,7 +1043,7 @@
       });
       return {
         kind: kind,
-        color: kindColor(kind),
+        color: MEM_KIND_INFO.fallback ? fallbackColor("cloud:" + kind) : (kindColor(kind) || fallbackColor("kind:" + kind)),
         x: count ? sx / count : 0,
         y: count ? sy / count : 0,
         z: count ? sz / count : 0
@@ -1331,7 +1366,7 @@
     MINI.stars = [];
     if (!MEM_SEL) return;
     MINI.stars.push({
-      item: MEM_SEL, x: 0, y: 0, z: 0, center: true, color: kindColor(MEM_SEL.kind)
+      item: MEM_SEL, x: 0, y: 0, z: 0, center: true, color: memoryItemColor(MEM_SEL)
     });
     var n = Math.max(1, MEM_RELATED.length);
     MEM_RELATED.forEach(function (rel, index) {
@@ -1342,7 +1377,7 @@
         x: Math.cos(angle) * radius,
         y: (rand(index + 7) - 0.5) * 0.62,
         z: Math.sin(angle) * radius,
-        color: kindColor(rel.item.kind)
+        color: memoryItemColor(rel.item)
       });
     });
   }
