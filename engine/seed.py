@@ -8,6 +8,7 @@ import time
 from datetime import datetime, timedelta
 
 from .store import Store
+from .template import mood_config
 
 DEFAULT_PROFILE = {
     "profile": {
@@ -305,7 +306,8 @@ def _seed_demo_state(store, now, templates=None):
         "pain": 0.08,
         "libido": 0.35,
     })
-    store.write_if_missing("mood.json", {"value": 0.70, "baseline": 0.62, "ts": int(now) - 600})
+    baseline = float(mood_config(templates)["baseline"])
+    store.write_if_missing("mood.json", {"value": 0.70, "baseline": baseline, "ts": int(now) - 600})
     store.write_if_missing("now.json", {
         "place": place["place"],
         "room": place["room"],
@@ -336,7 +338,8 @@ def _seed_empty_state(store, now, templates=None):
         "pain": 0.10,
         "libido": 0.30,
     })
-    store.write_if_missing("mood.json", {"value": 0.62, "baseline": 0.62, "ts": int(now)})
+    baseline = float(mood_config(templates)["baseline"])
+    store.write_if_missing("mood.json", {"value": baseline, "baseline": baseline, "ts": int(now)})
     store.write_if_missing("now.json", {
         "place": place["place"],
         "room": place["room"],

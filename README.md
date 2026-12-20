@@ -9,12 +9,13 @@
 | 爱好与成长 | 跟踪长期兴趣项目，记录第一次完成某件事的日期。 |
 | 长期记忆 | 绑定主人后，在私聊中保存明确陈述，回复前按相关度和预算召回；记忆星图用于浏览记录。 |
 | 可视化与模拟 | 查看状态、情绪、成长和记忆星图；通过命令面板调整活动，用隔离模拟和沙箱试跑场景。 |
+| 主动私聊（默认关） | 打开 `proactive_enabled` 后，从真实状态/日程/未完成的事抽由头，让模型写一句短私聊，经 AstrBot 发给主人；条数、安静时段等在模板里配。 |
 
 **已有同类插件？** 安装前先决定同一段对话由哪个插件写记忆、哪个插件向回复注入状态，避免重复记录或两套状态同时影响回复。
 
 - **已有任何记忆插件在处理记忆**（自己写的、社区的都可以），希望继续由它管理：在本插件配置中关闭 `memory_enabled` 和 `chat_memory`，将 `memory_backend` 设为 `none`。作息、情绪和成长仍可单独使用。
 - **已有角色状态插件**，希望继续用它的状态提示：关闭 `state_inject_enabled`。若它已生成兼容的状态文件，可选 `source_mode=external`，将 `external_data_dir` 指向该实例的状态目录供面板读取。
-- **已有主动消息插件**：本插件当前不会自动发送消息，也不会调用主动判定；不会和它抢着发。
+- **已有主动消息插件**：本插件的主动私聊默认关闭；想继续让别的插件负责主动发消息，保持 `proactive_enabled=false` 即可，也可以关掉 `proactive.json` 的 `enabled`。
 
 ![面板示例](https://raw.githubusercontent.com/Prime-Y01/AstrBot_plugin_companion/master/docs/demo_main.png)
 
@@ -62,7 +63,7 @@ AstrBot/data/plugin_data/astrbot_plugin_companion/
 
 ## 角色模板（v0.5 新增）
 
-在 **AstrBot 人格设置**中定义角色身份、背景和说话口吻。Companion 的五张可编辑模板管理面板显示资料、作息、情绪、关系和爱好，位于 `templates/persona/`。
+在 **AstrBot 人格设置**中定义角色身份、背景和说话口吻。Companion 的六张可编辑模板管理面板显示资料、作息、情绪、关系、爱好和主动私聊，位于 `templates/persona/`。
 
 | 表 | 管什么 |
 |---|---|
@@ -70,10 +71,11 @@ AstrBot/data/plugin_data/astrbot_plugin_companion/
 | `emotion.json` | 有哪几种情绪、多久消、什么话触发、怎么哄 |
 | `relation.json` | 什么算承诺、到期没做怎么算、闹几轮、怎么和好 |
 | `body.json` | 完全自定义的活动表（任意名称、场景、每小时/进入时的体力变化）、可选身体模块、周期、生病 |
+| `proactive.json` | 主动私聊模板：开关、滚动 24h 条数、安静时段、最低分、同话题冷却 |
 | `hobbies.json` | 长期项目：绑定哪个自定义活动 id、名字、步骤与每步累计时长 |
 
 默认模板随包发布，装上就能用。想改字段，用管理员账号在 AstrBot WebUI 打开本插件的「角色模板」页逐项修改；保存时自动校验、备份并立即生效。
-字段说明见 [docs/templates.md](docs/templates.md)。`engine/proactive.py` 是给开发者的库接口，当前插件不会自动调用它。
+字段说明见 [docs/templates.md](docs/templates.md)。`proactive.json` 是内置主动私聊的节奏配置（还要在插件配置里打开 `proactive_enabled` 总开关，详见下文「主动私聊」）。
 
 > 别人装同一个插件，改自己的表，长出来的是他自己的角色——**不是这一个**。
 
@@ -96,8 +98,9 @@ AstrBot/data/plugin_data/astrbot_plugin_companion/
 | `memory_enabled` | 自动回忆整块关掉：不注入记忆段、不写入 |
 | `state_inject_enabled` | 回复前不再注入状态描述 |
 | `intimacy_enabled` | 不加亲密语气提示（本来就是关的） |
+| `proactive_enabled` | 不启动主动私聊循环：不判定、不调用模型、不发送（默认就是关的） |
 
-全部默认开启；想精简就关。关掉不等于卸载——模块代码还在，只是不跑。
+除 `proactive_enabled`、`intimacy_enabled` 默认关闭外，其余默认开启；想精简就关。关掉不等于卸载——模块代码还在，只是不跑。
 
 ### 记忆（默认自带，可关）
 
@@ -202,6 +205,10 @@ AstrBot/data/plugin_data/astrbot_plugin_companion/
 | `chat_growth` | `true` | 聊天明确描述已完成的首次经历时记录 |
 | `memory_enabled` | `true` | 内置记忆总开关（相关时召回 + 回复后写入） |
 | `sim_enabled` | `true` | 模拟页；插件已自带 `sim/sim_her.py`，只跑示例数据 |
+| `proactive_enabled` | `false` | 主动私聊总开关（默认关）。打开后才按 `proactive.json` 与真实状态主动发私聊 |
+| `proactive_target_umo` | `""` | 目标私聊 UMO；留空自动用主人最近一次私聊（自动记住），也可手填 `平台实例ID:FriendMessage:会话ID` |
+| `proactive_provider_id` | `""` | 写主动私聊用的模型提供商 ID；留空用 AstrBot 对目标会话的当前对话模型 |
+| `proactive_check_seconds` | `120` | 主动私聊检查间隔（秒，最小 10）；一天最多几条由模板 `daily_cap` 决定 |
 
 ### 模拟页（自检 / 实验）
 
@@ -396,9 +403,32 @@ exports/memory_export.json
 
 ---
 
-## 今日线 / 主动判定（自带、可关、不发消息）
+## 主动私聊：真的会发（默认关）与今日线
 
-包里自带两个可选适配器。插件本体**不会**主动调用它们，所以默认零副作用：不写状态、不发消息。要接就自己在消息 hook 或心跳里调。
+### 主动私聊怎么开
+
+主动私聊是插件自带功能，**不需要另装主动消息插件**。它只发私聊，默认关闭：
+
+1. 在 AstrBot 插件配置打开 `proactive_enabled`（默认 `false`），保存并重载插件。
+2. 目标会话：`proactive_target_umo` 留空即可。插件会自动记住主人在主人私聊里最近一次发消息的 UMO，保存在数据目录 `proactive/owner_session.json`，重启后仍有效，发送时不需要事件上下文。要固定发给别的私聊会话，就填 `平台实例ID:FriendMessage:会话ID`（如 `aiocqhttp:FriendMessage:123456`）；手填优先。只接受私聊 `FriendMessage`，群聊或格式不对只记录 `invalid_target`，不会发到群里。
+3. 写消息的模型：`proactive_provider_id` 留空时用 AstrBot 对目标会话的当前聊天 Provider（优先 `get_using_provider_async(umo=...)`）；也可以填指定的提供商 ID。
+4. 节奏在「角色模板 → 主动私聊」（`templates/persona/proactive.json`，第六张可编辑表）里改：`enabled`（随包默认 `true`，仍需上面的总开关）、`daily_cap`（滚动 24 小时最多几条，默认 1，0=全停）、`quiet_hours`（默认 23:30–08:00；清空两行或起止相同可关闭安静时段）、`min_score`（默认 0.55）、`same_topic_hours`（默认 24）。保存后下一次检查即按新值，无需重启。
+5. `proactive_check_seconds`（默认 120，最小 10）决定多久检查一次；`external` 只读模式不会发送。
+
+每次检查由 `engine/proactive_service.py` 完成：
+
+- **闸门**：总开关 → 目标会话（没有/不是私聊）→ 失败退避（15 分钟）→ 模板开关 / 安静时段 / 24 小时额度。正在闹别扭、正在和你聊天（`with_owner`）或处于深度休息（`deep`）时也不打扰。被挡时只在 `proactive/runtime.json` 记下 `last_blocked` 原因并按原因限频写一条日志，不发消息、不调用模型、不在聊天里报错。
+- **由头只取真实状态**（不是让模型凭空想）：
+  - `loops`：`hobbies.json` 里已开工（`step > 0`）但还没做完的项目，项目名来自 `hobbies.json` 模板；
+  - `reminders`：`relation.json` 里还没完成、也还没到期的承诺；
+  - `ambient`：`rhythm/state.json` 的当前活动 + `now.json` 的地点；6 小时内的 `reality.json` 天气记录；
+  - `thread`：今天的 `her_life.json` 事件/发现与 `today_thread.json` 条目。
+  没有可用由头 → `no_anchor`，不会调用模型。
+- **让模型写一句**：把真实情况和由头类型交给 AstrBot 的聊天模型（附带 AstrBot 人格设定，读不到就用中性提示），要求只写一句口播短私聊、不要编造未给出的细节；回复清洗为单行、最多 80 字，空回复算失败。
+- **真发送**：`context.send_message(umo, MessageChain([Plain(text=...)]))`（异步）。返回 `False` 或抛异常都算发送失败。**只有真正发出去才 `mark_sent` 扣 24 小时额度**；模型不可用/异常、空回复、发送失败都只记录 `last_error`、`failure_count`、`retry_after` 并退避 15 分钟，不扣额度。
+- **记录在哪**：`proactive/runtime.json`（最近检查、`last_action`、`last_blocked`/`last_blocked_at`、`last_sent_at`/`last_sent_type`/`last_sent_reason`、`last_error`/`last_error_at`、`failure_count`、`retry_after`）、`proactive/state.json`（pending/sent，去重与额度）、`proactive/owner_session.json`（自动目标）。同一原因的日志 6 小时内只写一次。
+
+**关掉**：`proactive_enabled=false`（默认）或把模板 `enabled` 设为 `false`；任一关闭都不判定、不调用模型、不发送。兼容旧的运行时覆盖文件：数据目录里的 `proactive/config.json` 若存在，仍可覆盖引擎的 `enabled` / `daily_cap` / `quiet`。
 
 ### 今日线 `engine/thread.py`
 
@@ -413,9 +443,9 @@ thread.recent(5)                               # 最新 5 条，倒序
 thread.today_line()                            # 「今天：做了饭、看了一集动画」
 ```
 
-### 主动判定 `engine/proactive.py`
+### 主动判定库 `engine/proactive.py`（插件已经内置调用）
 
-四类由头都抽象成回调，由宿主注入，模块不 import 任何业务代码：
+插件的 `engine/proactive_service.py` 就是调用它的宿主：把上面的真实状态整理成四类候选、调 `evaluate()` 选由头，再调 LLM 和 `context.send_message`。`engine/proactive.py` 本身仍是纯判定库（不 import 业务、不发消息），四类由头都抽象成回调：
 
 | 回调 | 由头 |
 |---|---|
@@ -436,7 +466,7 @@ if hit:
     decider.mark_sent()                        # 真发出去后才扣额度
 ```
 
-**关掉**：不调就是关；`Proactive(..., enabled=False)`（构造时关是**硬关**，运行时的 config 文件也打不开），或在数据目录写 `proactive/config.json` → `{"enabled": false}`（运行时可改，不用重启）。
+**库接口的关掉**：不调就是关；`Proactive(..., enabled=False)`（构造时关是**硬关**，运行时的 config 文件也打不开），或在数据目录写 `proactive/config.json` → `{"enabled": false}`（运行时可改，不用重启）。
 
 ---
 
@@ -454,6 +484,7 @@ engine/memory.py        v3 记忆导出适配器
 engine/growth.py        「第一次」里程碑
 engine/thread.py        今日主线（24h 去重、最多 40 条、跨天清空）
 engine/proactive.py     主动判定（四类由头 + 限频；只判定、不发送）
+engine/proactive_service.py  主动私聊服务（真实状态由头 -> LLM 一句话 -> context.send_message 真发送）
 engine/store.py         原子读写
 engine/clock.py         DSH_NOW 假时钟
 sim/sim_her.py          便携隔离模拟（示例地点 + 临时目录）
@@ -468,7 +499,7 @@ tests/                  无依赖测试
 - AstrBot **4.29.3** 真实 `astrbot.api` 加载 `CompanionPlugin`：面板返回 200、名字生效、`terminate` 干净（临时数据目录）。
 - 真实 API 下跑聊天 hook：主人私聊 → 活动「陪你聊天」、记忆 30 → 31、面板同步。
 - 真实 API 下跑 external 模式：面板读外部状态、插件心跳为空、外部状态无新增写入。
-- `python -m unittest discover -s tests -v`：**40/40 PASS**。
+- `python -m unittest discover -s tests -v`：含 `test_proactive*.py` 新增的主动私聊测试；这些测试只用 fake context / fake provider，**不会发真实 QQ 消息**，覆盖开关、目标、安静时段、额度、真实由头、模型/发送失败与模板热改。
 - 包内不包含本机盘符路径、私人名字或真实记忆；示例数据是虚构的。
 - 路径审计：[docs/PORTABILITY.md](docs/PORTABILITY.md)（盘符 0、绝对路径 0）。
 
@@ -503,6 +534,7 @@ Internal docs under docs/ must never be shipped in this package.
 - 模拟页默认开启；插件自带 `sim/sim_her.py`，只使用示例地点和临时目录，不读生产 `data/`。需要隐藏时把 `sim_enabled` 设为 false。
 - 记忆页的编辑/删除默认关闭（没有记忆库消费者），只读展示。
 - 聊天 hook 默认只主人私聊；群聊、非管理员不写状态/记忆。
+- 主动私聊默认关闭；打开后只发 `FriendMessage` 私聊 UMO，不读主人聊天原文当素材，由头只来自本地状态/日程/未完成事/承诺，模型只负责把它写成一句话；external 模式不发送。
 - external 模式不启动插件心跳、不写外部状态；只写外部命令队列。
 - 没有把私人数据、人格、聊天记录放进仓库；示例数据可删。
 
@@ -514,10 +546,10 @@ Internal docs under docs/ must never be shipped in this package.
 | 功能 | 状态 |
 |---|---|
 | **今日线**（想法 / 聊天 / 日记收成一条线） | **已开源**：`engine/thread.py`（24h 去重、最多 40 条、跨天清空） |
-| **主动判定**（四类由头 + 限频 + 安静时段） | **已开源**：`engine/proactive.py`；只判定、不发消息，发送由宿主接 |
+| **主动私聊**（真实状态由头 + LLM 一句话 + 真发送 + 模板限频/安静时段） | **已开源并内置**：`engine/proactive.py` + `engine/proactive_service.py`，经 `context.send_message` 真发送；默认关，配置项与 `proactive.json` 均生效 |
 | 完全自定义的活动表（不假设人类；到点自动切换） | **已开源**：在「角色模板 → 作息与身体」改 `body.schedule`，每个活动自带场景、体力变化；可按任意活动 id 绑定爱好 |
 | 模拟页「实验」：假时钟 + 隔离运行 + 6 个预设（daily/away3d/reunion/quarrel/sick/preperiod）+ 1/3/7 天 + 可选 seed | **v0.3 已开源** |
-| **作息 / 情绪 / 关系 / 爱好模板化** | **已开源**：在 AstrBot「角色模板」页改五张实际生效的表（含 `body.schedule`） |
+| **作息 / 情绪 / 关系 / 爱好 / 主动私聊模板化** | **已开源**：在 AstrBot「角色模板」页改六张实际生效的表（含 `body.schedule` 与 `proactive.json`） |
 | **记忆接口** | 默认使用内置核心；当前不提供 HTTP 客户端 |
 | 情绪三层（L1 短情绪 / L2 心情 / L3 关系） | **未开源**（后续版本） |
 | 成长里程碑 | 自带项目完成自动留档，聊天中的首次经历另记来源 |

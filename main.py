@@ -11,6 +11,8 @@ Two modes:
 """
 from __future__ import annotations
 
+import asyncio
+import inspect
 import os
 import socket
 import subprocess
@@ -27,6 +29,7 @@ from .engine import heartbeat_start, on_message as engine_on_message, seed
 from .engine import inject
 from .engine import intimacy as intimacy_mod
 from .engine import modules as modules_mod
+from .engine import proactive_service
 from .engine import template as persona_templates
 from .engine import template_edit
 from .engine.paths import (
@@ -151,7 +154,8 @@ class CompanionPlugin(Star):
         # 每个模块都可以单独关掉：关掉就不加载、不注册、不判定。
         # 模块开关与默认值集中在 engine/modules.py：私密模块缺键必须默认关
         self.modules = modules_mod.resolve(self.cfg)
-        self.modules["proactive"] = bool(self.cfg.get("proactive_enabled", True))
+        # 主动私聊会真的发消息：缺键一律关，必须显式打开 proactive_enabled。
+        self.modules["proactive"] = bool(self.cfg.get("proactive_enabled", False))
 
         self.features = {
             "memory": bool(self.cfg.get("memory_enabled", True)),
@@ -168,6 +172,29 @@ class CompanionPlugin(Star):
         }
         self.store = Store(self.state_dir)
         self.plugin_store = Store(self.plugin_dir)
+
+        # 主动私聊：配置只管开关/目标/模型/检查节奏；频率、安静时段等在
+        # proactive.json 模板里（第六张可编辑表），改完保存即热生效。
+        self.proactive_target_umo = str(self.cfg.get("proactive_target_umo") or "").strip()
+        self.proactive_provider_id = str(self.cfg.get("proactive_provider_id") or "").strip()
+        try:
+            self.proactive_check_seconds = max(
+                10, int(self.cfg.get("proactive_check_seconds") or 120))
+        except (TypeError, ValueError):
+            self.proactive_check_seconds = 120
+        self._proactive_task = None
+        self.proactive = proactive_service.ProactiveService(
+            self.store,
+            self.templates,
+            enabled=self.enabled and self.modules["proactive"] and not self.external,
+            target_umo=self.proactive_target_umo,
+            modules=self.modules,
+            profile=self.profile,
+            send=self._proactive_send,
+            llm=self._proactive_generate,
+            persona_loader=self._proactive_persona,
+            log=self._proactive_log,
+        )
 
         # 内置记忆：自己的 SQLite，落在 plugin_data/memory，不碰 AstrBot 记忆库
         self.memory_core = None
@@ -265,6 +292,9 @@ class CompanionPlugin(Star):
             PANEL_HOST,
             self.port,
         )
+        if self.external and self.modules["proactive"]:
+            logger.info("[companion] proactive disabled in external (read-only) mode")
+        self._ensure_proactive_task()
 
     async def binding_status(self):
         public = dict(self.binding)
@@ -303,6 +333,7 @@ class CompanionPlugin(Star):
     async def templates_save(self):
         if not self._templates_allowed():
             return {'status': 'error', 'message': '请使用管理员账号登录 AstrBot。'}
+        self._ensure_proactive_task()
         from astrbot.api.web import request as web_request
         try:
             payload = await web_request.json()
@@ -353,6 +384,128 @@ class CompanionPlugin(Star):
         if self.modules.get("panel") and self._panel is not None and self._panel.poll() is None:
             self._stop_panel()
             self._start_panel()
+
+    # ------------------------------------------------------------ proactive
+    def _ensure_proactive_task(self):
+        """Start the proactive loop on the running event loop when possible.
+
+        ``__init__`` may run outside an event loop (some tests / loaders), so
+        the task is created lazily and also retried from async hooks.
+        """
+        if not self.enabled or self.external or not self.modules.get("proactive"):
+            return
+        task = getattr(self, "_proactive_task", None)
+        if task is not None and not task.done():
+            return
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            return
+        self._proactive_task = loop.create_task(self._proactive_loop())
+
+    async def _proactive_loop(self):
+        """Check on a timer; all gating, quota and failure reasons are in the service."""
+        try:
+            while not self._stop.is_set():
+                await asyncio.sleep(self.proactive_check_seconds)
+                if self._stop.is_set():
+                    break
+                try:
+                    await self.proactive.beat()
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:  # noqa: BLE001 - the loop must survive a bad beat
+                    logger.warning("[companion] proactive beat: %s", exc)
+        except asyncio.CancelledError:
+            pass
+
+    def _proactive_log(self, level, text):
+        """Route service logs through AstrBot's logger."""
+        writer = getattr(logger, str(level), None) or logger.info
+        try:
+            writer(text)
+        except Exception:  # noqa: BLE001
+            pass
+
+    async def _proactive_send(self, umo, text):
+        """Send one plain-text private message through AstrBot's context."""
+        from astrbot.api.event import MessageChain
+        from astrbot.api.message_components import Plain
+
+        sender = getattr(self.context, "send_message", None)
+        if not callable(sender):
+            raise RuntimeError("AstrBot context.send_message 不可用")
+        result = await sender(umo, MessageChain([Plain(text=text)]))
+        return result
+
+    async def _resolve_chat_provider(self, umo):
+        """Pick the configured provider, or AstrBot's provider for this session."""
+        ctx = self.context
+        provider_id = str(self.cfg.get("proactive_provider_id") or "").strip()
+        if provider_id:
+            provider = None
+            getter = getattr(ctx, "get_provider_by_id", None)
+            if callable(getter):
+                provider = getter(provider_id)
+                if inspect.isawaitable(provider):
+                    provider = await provider
+            if provider is None:
+                manager = getattr(ctx, "provider_manager", None)
+                manager_getter = getattr(manager, "get_provider_by_id", None)
+                if callable(manager_getter):
+                    provider = await manager_getter(provider_id)
+            if provider is None:
+                raise RuntimeError("找不到指定的模型提供商：%s" % provider_id)
+            return provider
+        getter_async = getattr(ctx, "get_using_provider_async", None)
+        if callable(getter_async):
+            provider = await getter_async(umo=umo)
+            if provider is not None:
+                return provider
+        getter = getattr(ctx, "get_using_provider", None)
+        if callable(getter):
+            provider = getter(umo=umo)
+            if inspect.isawaitable(provider):
+                provider = await provider
+            if provider is not None:
+                return provider
+        return None
+
+    async def _proactive_generate(self, prompt, system_prompt, umo):
+        """Ask AstrBot's chat provider for one short proactive message."""
+        provider = await self._resolve_chat_provider(umo)
+        if provider is None:
+            raise RuntimeError("没有可用的对话模型（聊天 Provider）")
+        response = await provider.text_chat(
+            prompt=prompt, system_prompt=system_prompt, contexts=None)
+        if isinstance(response, str):
+            return response
+        return str(getattr(response, "completion_text", "") or "")
+
+    async def _proactive_persona(self, umo):
+        """Read AstrBot's persona prompt for the target session, when available."""
+        manager = getattr(self.context, "persona_manager", None)
+        getter = getattr(manager, "get_default_persona_v3", None)
+        if not callable(getter):
+            return ""
+        try:
+            persona = getter(umo=umo)
+            if inspect.isawaitable(persona):
+                persona = await persona
+        except Exception:  # noqa: BLE001 - persona is optional, never blocks sending
+            return ""
+        if isinstance(persona, dict):
+            return str(persona.get("prompt") or "")
+        return str(getattr(persona, "prompt", "") or "")
+
+    def _record_owner_session(self, event):
+        """Remember the UMO of the owner's latest private chat (auto target)."""
+        try:
+            umo = str(getattr(event, "unified_msg_origin", "") or "")
+            return self.proactive.remember_owner_session(umo)
+        except Exception as exc:  # noqa: BLE001 - recording the target must not block chat
+            logger.warning("[companion] proactive target record: %s", exc)
+            return False
 
     def _start_panel(self):
         panel = Path(__file__).resolve().parent / "panel" / "server.py"
@@ -419,15 +572,23 @@ class CompanionPlugin(Star):
     @filter.event_message_type(filter.EventMessageType.ALL, priority=999)
     async def on_message(self, event: AstrMessageEvent):
         """Update the portable state from owner chat; never blocks a reply."""
-        if self.external or not self.enabled or not self.chat_events:
+        if self.external or not self.enabled:
             return
+        self._ensure_proactive_task()
         try:
             sender = event.get_sender_id() or ""
             if sender and sender == (event.get_self_id() or ""):
                 return
-            if self.chat_private_only and not event.is_private_chat():
+            is_private = bool(event.is_private_chat())
+            is_owner = bool(event.is_admin()) or (bool(sender) and sender in self.owner_ids)
+            # 自动记主人最近一次私聊 UMO：即使 chat_events 关了也记，之后打开
+            # proactive_enabled 就能直接找到目标；群聊、非主人不记。
+            if is_private and is_owner:
+                self._record_owner_session(event)
+            if not self.chat_events:
                 return
-            is_owner = event.is_admin() or (bool(sender) and sender in self.owner_ids)
+            if self.chat_private_only and not is_private:
+                return
             if self.chat_owner_only and not is_owner:
                 return
             text_value = (event.get_message_str() or "").strip()
@@ -455,9 +616,10 @@ class CompanionPlugin(Star):
         """在回复前补一句角色此刻的状态；不改动已有 system_prompt 的其余内容。"""
         if not self.enabled:
             return
+        self._ensure_proactive_task()
         try:
             if self.modules.get("state_inject", True):
-                hint = inject.state_hint(self.store, self.modules)
+                hint = inject.state_hint(self.store, self.modules, templates=self.templates)
                 if hint:
                     inject.apply(req, hint)
             if self.modules.get("intimacy", False) and not self.external:
@@ -501,6 +663,8 @@ class CompanionPlugin(Star):
     @filter.on_llm_response()
     async def remember_reply(self, event: AstrMessageEvent, resp) -> None:
         """回复完成后，从主人私聊里记一条陈述；群聊和非主人不写。"""
+        if self.enabled:
+            self._ensure_proactive_task()
         if self.memory_hooks is None or not self.chat_memory or not self.enabled:
             return
         try:
@@ -553,6 +717,14 @@ class CompanionPlugin(Star):
 
     async def terminate(self):
         self._stop.set()
+        task = getattr(self, "_proactive_task", None)
+        self._proactive_task = None
+        if task is not None and not task.done():
+            task.cancel()
+            try:
+                await task
+            except (asyncio.CancelledError, Exception):  # noqa: B014 - cancel is best effort
+                pass
         if self._thread is not None:
             self._thread.join(timeout=3)
         self._stop_panel()

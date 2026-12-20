@@ -7,7 +7,7 @@ from datetime import datetime
 from . import body, emotion, hobbies, relation
 from . import clock as time
 from .store import Store
-from .template import DEFAULTS
+from .template import DEFAULTS, mood_config
 
 
 def _minute(text):
@@ -187,10 +187,13 @@ def tick(store: Store, now=None, templates=None, modules=None):
     except (TypeError, ValueError):
         value = None
     if value is not None and ts:
+        settings = mood_config(templates)
+        baseline = settings["baseline"]
+        half_life = settings["half_life_hours"]
         hours = max(0.0, now - ts) / 3600.0
-        decayed = 0.62 + (value - 0.62) * (0.5 ** (hours / 2.0))
+        decayed = baseline + (value - baseline) * (0.5 ** (hours / half_life))
         if abs(decayed - value) > 0.0005:
-            store.write("mood.json", {"value": round(decayed, 4), "baseline": 0.62, "ts": int(now)})
+            store.write("mood.json", {"value": round(decayed, 4), "baseline": baseline, "ts": int(now)})
             changed = True
 
     try:

@@ -50,11 +50,15 @@ def _set_activity(store, now, activity_id, label, minutes, room_id=None):
 def _bump_mood(store, now, amount):
     mood = store.read("mood.json", {}) or {}
     try:
+        baseline = float(mood.get("baseline")) if mood.get("baseline") is not None else 0.62
+    except (TypeError, ValueError):
+        baseline = 0.62
+    try:
         value = float(mood.get("value"))
     except (TypeError, ValueError):
-        value = 0.62
+        value = baseline
     value = max(0.0, min(1.0, value + amount))
-    store.write("mood.json", {"value": round(value, 4), "baseline": 0.62, "ts": int(now)})
+    store.write("mood.json", {"value": round(value, 4), "baseline": baseline, "ts": int(now)})
 
 
 def _apply(store, cmd, now):

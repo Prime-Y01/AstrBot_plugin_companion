@@ -78,16 +78,15 @@
     var running = !!info.running;
     link.classList.toggle("off", !running);
     var proLive = $("#pro-live");
-    if (proLive) proLive.textContent = running ? "8766 在线" : "8766 未启动";
+    if (proLive) proLive.textContent = running ? "内置 · 已检查" : "内置 · 未运行";
     if (running) {
       hint.classList.remove("show");
       hint.textContent = "";
-      link.title = "主动消息面板（内嵌 8766 已启动）";
+      link.title = "主动私聊状态（插件内置）";
     } else {
-      var start = info.start || "D:\\DSH\\AstrBot\\AstrBot-4.29.3\\data\\plugins\\astrbot_plugin_proactive\\webui\\start_webui.ps1";
-      hint.textContent = "主动消息面板未启动：运行 " + start;
+      hint.textContent = "主动私聊未运行：在 AstrBot 插件配置打开 proactive_enabled（默认关）并重载插件；点「主动消息」可看状态。";
       hint.classList.add("show");
-      link.title = "主动消息面板未启动；运行 " + start;
+      link.title = "主动私聊未运行（插件内置功能，默认关）";
     }
   }
 
@@ -1840,29 +1839,51 @@
     canvas.addEventListener("pointercancel", function () { MINI.drag = null; });
   }
 
+  function proactiveWhen(ts) {
+    if (!ts) return "—";
+    var d = new Date(ts * 1000);
+    return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+
+  function renderProactive(info) {
+    var frame = $("#proactive-frame");
+    if (!frame) return;
+    info = info || {};
+    var s = info.settings || {};
+    var result = info.last_action === "sent"
+      ? "已发送：" + (info.last_sent_type || "") + " · " + (info.last_sent_reason || "")
+      : (info.last_error ? "最近失败：" + info.last_error
+        : (info.last_blocked ? "最近未发送：" + info.last_blocked : "还没有检查记录。"));
+    var quiet = (s.quiet_hours || []).join(" – ") || "关闭";
+    var html = "<!doctype html><html lang='zh-CN'><head><meta charset='utf-8'>" +
+      "<style>body{margin:0;padding:28px clamp(16px,4vw,48px);font:15px/1.75 system-ui,'Microsoft YaHei',sans-serif;background:#f4ede3;color:#3d322b}" +
+      "h2{font-size:20px;margin:0 0 6px}p{margin:6px 0;color:#6b5b4e}dl{display:grid;grid-template-columns:max-content 1fr;gap:8px 18px;margin:18px 0}" +
+      "dt{color:#8b7463}dd{margin:0;word-break:break-word}code{font-family:Consolas,monospace;background:#fff8ee;padding:0 5px;border-radius:4px}</style></head><body>" +
+      "<h2>主动私聊 · 插件内置</h2><p>由 AstrBot 插件进程按真实状态发到私聊；这里只读展示最近一次状态，不在面板里发消息。</p><dl>" +
+      "<dt>最近动作</dt><dd>" + esc(info.last_action || "暂无记录") + "</dd>" +
+      "<dt>最近检查</dt><dd>" + esc(proactiveWhen(info.last_check_at)) + "</dd>" +
+      "<dt>最近结果</dt><dd>" + esc(result) + "</dd>" +
+      "<dt>最近发送</dt><dd>" + esc(proactiveWhen(info.last_sent_at)) + "</dd>" +
+      "<dt>最近失败</dt><dd>" + esc(info.last_error || "—") + "</dd>" +
+      "<dt>近 24h 已发</dt><dd>" + esc(info.sent_24h == null ? "—" : info.sent_24h) + " / " + esc(s.daily_cap == null ? "—" : s.daily_cap) + "</dd>" +
+      "<dt>安静时段</dt><dd>" + esc(quiet) + "</dd>" +
+      "<dt>最低分 / 同话题</dt><dd>" + esc((s.min_score == null ? "—" : s.min_score) + " / " + (s.same_topic_hours == null ? "—" : s.same_topic_hours) + " 小时") + "</dd>" +
+      "<dt>模板开关</dt><dd>" + esc(s.enabled === false ? "false（模板已关）" : "true（仍需插件总开关）") + "</dd>" +
+      "<dt>目标会话</dt><dd>" + esc(info.target_saved ? "已自动记住主人最近私聊 UMO（可在插件配置手填覆盖）" : "尚未自动记住；可在插件配置 proactive_target_umo 手填") + "</dd>" +
+      "</dl><p>总开关 <code>proactive_enabled</code>、目标 <code>proactive_target_umo</code>、模型 <code>proactive_provider_id</code> 在 AstrBot 插件配置；条数、安静时段、最低分、同话题在「角色模板 → 主动私聊」。</p></body></html>";
+    frame.srcdoc = html;
+  }
+
   function openProactive(ev) {
     if (ev) ev.preventDefault();
-    var link = $("#open-proactive");
     var view = $("#proactive");
-    var frame = $("#proactive-frame");
     if (!view) return;
-    if (link && link.classList.contains("off")) {
-      var hint = $("#proactive-hint");
-      if (hint) {
-        if (!hint.textContent) {
-          hint.textContent = "主动消息面板未启动：运行 D:\\DSH\\AstrBot\\AstrBot-4.29.3\\data\\plugins\\astrbot_plugin_proactive\\webui\\start_webui.ps1";
-        }
-        hint.classList.add("show");
-      }
-      return;
-    }
     view.classList.add("on");
     view.setAttribute("aria-hidden", "false");
     document.body.classList.add("pro-lock");
-    if (frame && !frame.dataset.loaded) {
-      frame.src = "http://127.0.0.1:8766/?embed=1";
-      frame.dataset.loaded = "1";
-    }
+    fetch("/api/proactive").then(function (r) { return r.json(); }).then(function (d) {
+      renderProactive((d && d.proactive) || {});
+    }).catch(function () { renderProactive({}); });
   }
 
   function closeProactive() {

@@ -41,6 +41,30 @@
     "type": "bool",
     "default": true
   },
+  "proactive_enabled": {
+    "description": "主动私聊（默认关）：由角色按真实状态主动发一句私聊",
+    "hint": "总开关，默认关。打开后插件在后台定时检查：由头只取插件数据里的真实状态（已开工未完成的爱好项目、还没到期的承诺、当前活动/天气记录、今天真实发生过的小事），让 AstrBot 当前对话模型写一句短消息，再经 context.send_message 发到目标私聊。频率、安静时段、同话题冷却、最低分在「角色模板 → 主动私聊」的 proactive.json 里改；该表 enabled 也要为 true（随包默认 true）。关闭时不判定、不调用模型、不发送；消息只发私聊，external 只读模式不发送。修改后需重载插件。",
+    "type": "bool",
+    "default": false
+  },
+  "proactive_target_umo": {
+    "description": "主动私聊目标会话 UMO（可选；留空 = 自动用主人最近一次私聊）",
+    "hint": "格式如 aiocqhttp:FriendMessage:123456789（平台实例ID:消息类型:会话ID），只接受私聊 FriendMessage。留空时自动记住主人在主人私聊里最近一次发消息的 UMO（保存在插件数据的 proactive/owner_session.json），重启后仍有效，无需事件上下文。手填非空时优先用手填的；填错或不是私聊只记录 invalid_target，不会发到群里。",
+    "type": "string",
+    "default": ""
+  },
+  "proactive_provider_id": {
+    "description": "写主动私聊用的模型提供商 ID（可选；留空用 AstrBot 当前对话模型）",
+    "hint": "留空时按目标会话用 AstrBot 的当前聊天 Provider（优先 get_using_provider_async）。填了就用该提供商 ID；找不到会记录 llm_failed 并暂停 15 分钟再试。",
+    "type": "string",
+    "default": ""
+  },
+  "proactive_check_seconds": {
+    "description": "主动私聊检查间隔（秒，默认 120，最小 10）",
+    "hint": "只决定多久检查一次；一天最多发几条由 proactive.json 的 daily_cap 决定。每次发送后额度用完即不再调用模型。修改后需重载插件。",
+    "type": "int",
+    "default": 120
+  },
   "memory_backend": {
     "description": "内置记忆后端：core 开启；none 关闭",
     "hint": "当前插件只实现内置 core，不提供 HTTP 记忆客户端。",

@@ -1,6 +1,10 @@
 # -*- coding: utf-8 -*-
 """主动消息判定（通用版）：挑一个由头，**只判定、不发送**。
 
+AstrBot 插件在 ``engine/proactive_service.py`` 里调用本模块：真正去写一句话、
+经 ``context.send_message`` 发送的是那个宿主服务，不是这里。下面的库接口
+依然只写判定状态，可单独使用、可测试。
+
 四类由头按优先级依次看，回调由宿主注入，模块不 import 任何业务代码：
 
 1. ``loops_provider``     没做完 / 没说完的事；
@@ -255,8 +259,6 @@ class Proactive:
         spec = {}
         if isinstance(templates, dict):
             spec = templates.get("proactive") or {}
-        quiet = spec.get("quiet_hours") or DEFAULT_QUIET
-
         def _hour(value, fallback):
             try:
                 text = str(value)
@@ -265,12 +267,21 @@ class Proactive:
             except (TypeError, ValueError):
                 return fallback
 
+        raw_quiet = spec.get("quiet_hours", DEFAULT_QUIET)
+        if isinstance(raw_quiet, (list, tuple)) and not raw_quiet:
+            quiet_window = None  # [] 显式关闭安静时段，而不是回落到默认窗口
+        else:
+            quiet = DEFAULT_QUIET if raw_quiet is None else raw_quiet
+            try:
+                quiet_window = (_hour(quiet[0], DEFAULT_QUIET[0]), _hour(quiet[1], DEFAULT_QUIET[1]))
+            except (TypeError, IndexError, KeyError):
+                quiet_window = DEFAULT_QUIET
         try:
-            quiet_window = (_hour(quiet[0], DEFAULT_QUIET[0]), _hour(quiet[1], DEFAULT_QUIET[1]))
-        except (TypeError, IndexError):
-            quiet_window = DEFAULT_QUIET
+            daily_cap = max(0, int(spec.get("daily_cap", DEFAULT_DAILY_CAP)))
+        except (TypeError, ValueError):
+            daily_cap = DEFAULT_DAILY_CAP
         kwargs.setdefault("enabled", bool(spec.get("enabled", False)))
-        kwargs.setdefault("daily_cap", int(spec.get("daily_cap") or DEFAULT_DAILY_CAP))
+        kwargs.setdefault("daily_cap", daily_cap)
         kwargs.setdefault("quiet", quiet_window)
         kwargs.setdefault("min_score", spec.get("min_score") or 0.0)
         kwargs.setdefault("same_topic_hours", spec.get("same_topic_hours") or 0)

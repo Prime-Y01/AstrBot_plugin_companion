@@ -13,9 +13,14 @@ import time
 
 from . import relation
 from .store import Store
+from .template import DEFAULTS, hint_tiers
 
-ENERGY_WORDS = ((0.7, "精神不错"), (0.45, "还行"), (0.25, "有点累"), (0.0, "很累"))
-MOOD_WORDS = ((0.7, "心情不错"), (0.5, "心情平常"), (0.3, "有点低落"), (0.0, "心情很差"))
+# Built-in fallbacks; the effective tables come from templates.body.energy_hint
+# and templates.emotion.mood_hint.
+ENERGY_WORDS = tuple((row["threshold"], row["word"])
+                     for row in DEFAULTS["body"]["energy_hint"]["tiers"])
+MOOD_WORDS = tuple((row["threshold"], row["word"])
+                   for row in DEFAULTS["emotion"]["mood_hint"]["tiers"])
 
 
 def _word(value: float, table) -> str:
@@ -104,19 +109,23 @@ def _top_emotion(store: Store) -> str:
     return best_name if best_value >= 0.35 else ""
 
 
-def state_hint(store: Store, modules=None, now=None) -> str:
+def state_hint(store: Store, modules=None, now=None, templates=None) -> str:
     """Build one short line describing the character's current state.
 
     Args:
         store: State store.
         modules: Module switches; a disabled module contributes nothing.
         now: Current timestamp.
+        templates: Loaded persona templates; the energy/mood wording and
+            thresholds come from ``body.energy_hint`` and ``emotion.mood_hint``.
 
     Returns:
         A single line like ``（此刻：在客厅看番；有点累；刚才被夸，还有点开心）``,
         or an empty string when there is nothing to say.
     """
     mods = modules if isinstance(modules, dict) else {}
+    energy_words = hint_tiers(templates, "body", "energy_hint")
+    mood_words = hint_tiers(templates, "emotion", "mood_hint")
     parts: list[str] = []
     activity = _activity(store)
     if activity:
@@ -124,11 +133,11 @@ def state_hint(store: Store, modules=None, now=None) -> str:
     if mods.get("body", True):
         energy = _energy(store)
         if energy is not None:
-            parts.append(_word(energy, ENERGY_WORDS))
+            parts.append(_word(energy, energy_words))
     if mods.get("emotion", True):
         mood = _mood(store)
         if mood is not None:
-            parts.append(_word(mood, MOOD_WORDS))
+            parts.append(_word(mood, mood_words))
         emotion = _top_emotion(store)
         if emotion:
             parts.append("还有点" + emotion)

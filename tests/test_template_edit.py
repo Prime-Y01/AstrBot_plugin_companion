@@ -22,7 +22,8 @@ class TemplateEditTests(unittest.TestCase):
     def test_packaged_defaults_pass_validation(self):
         snap = template_edit.snapshot(self.plugin_dir, PKG)
         self.assertEqual(set(snap["files"]), set(template_edit.EDITABLE))
-        self.assertNotIn("proactive", snap["files"])
+        self.assertIn("proactive", snap["files"])
+        self.assertEqual(6, len(snap["files"]))
         self.assertTrue(all(item["source"] == "default" for item in snap["files"].values()))
         candidate = {name: item["data"] for name, item in snap["files"].items()}
         template_edit.validate_all(candidate)
@@ -71,10 +72,22 @@ class TemplateEditTests(unittest.TestCase):
         with self.assertRaises(template_edit.InvalidTemplate):
             template_edit.apply(self.plugin_dir, PKG, edits={"../evil": {}})
         with self.assertRaises(template_edit.InvalidTemplate):
-            template_edit.apply(self.plugin_dir, PKG, edits={"proactive": {"enabled": True}})
+            template_edit.apply(self.plugin_dir, PKG, edits={"proactive": {"enabled": "yes"}})
         with self.assertRaises(template_edit.InvalidTemplate):
             template_edit.apply(self.plugin_dir, PKG, edits={})
         self.assertFalse((self.plugin_dir / "persona").exists())
+
+    def test_proactive_table_is_editable_and_hot_loads(self):
+        snap = template_edit.snapshot(self.plugin_dir, PKG)
+        data = snap["files"]["proactive"]["data"]
+        data["daily_cap"] = 2
+        data["quiet_hours"] = ["22:00", "07:00"]
+        result = template_edit.apply(self.plugin_dir, PKG, edits={"proactive": data})
+        self.assertEqual(["proactive"], result["saved"])
+        loaded = persona_templates.load(self.plugin_dir / "persona")
+        self.assertEqual(2, loaded["proactive"]["daily_cap"])
+        self.assertEqual(["22:00", "07:00"], loaded["proactive"]["quiet_hours"])
+        self.assertEqual("user", template_edit.snapshot(self.plugin_dir, PKG)["files"]["proactive"]["source"])
 
     def test_bad_change_does_not_touch_existing_user_files(self):
         snap = template_edit.snapshot(self.plugin_dir, PKG)

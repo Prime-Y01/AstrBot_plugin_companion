@@ -18,9 +18,9 @@ from pathlib import Path
 from . import template as persona_templates
 
 MAX_BYTES = 256 * 1024
-# proactive.json ships for the library API only; the AstrBot plugin has no
-# candidate providers/outbound channel, so it is not offered as an editable knob.
-EDITABLE = tuple(name for name in persona_templates.FILES if name != "proactive")
+# All six tables are editable. proactive.json configures the built-in
+# proactive private-message service (main.py + engine/proactive_service.py).
+EDITABLE = tuple(persona_templates.FILES)
 
 
 class InvalidTemplate(ValueError):

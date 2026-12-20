@@ -44,7 +44,7 @@ button:disabled { opacity: .55; cursor: default; }
   <div><h1>角色模板</h1></div>
   <button class="act" id="refresh" type="button">重新读取</button>
 </header>
-<p class="lead">这五张表决定插件显示的资料，以及作息、情绪、关系和爱好的运行规则；这里列出的字段都会实际生效。角色是谁、平时怎么说话，仍以 AstrBot 的人格设置为准。</p>
+<p class="lead">这六张表决定插件显示的资料，以及作息、情绪、关系、爱好和主动私聊的运行规则；这里列出的字段都会实际生效。角色是谁、平时怎么说话，仍以 AstrBot 的人格设置为准。</p>
 <p class="note" id="source-note"></p>
 <div id="warnings"></div>
 <div class="tabs" role="tablist" id="tabs"></div>
@@ -61,13 +61,14 @@ button:disabled { opacity: .55; cursor: default; }
 <script>
 "use strict";
 const byId = id => document.getElementById(id);
-const TAB_LABELS = { example: "人物", emotion: "情绪", relation: "关系", body: "作息与身体", hobbies: "爱好与成长" };
+const TAB_LABELS = { example: "人物", emotion: "情绪", relation: "关系", body: "作息与身体", proactive: "主动私聊", hobbies: "爱好与成长" };
 const TAB_HINTS = {
   example: "名字，以及面板叙述用的第三人称称呼（TA／她／他）。说话口吻和性格仍由 AstrBot 的人格设置决定。",
   emotion: "有哪些情绪、多久平复、什么话会触发；effects 里的数字是强度增量，0～1。",
   relation: "什么算承诺、失约怎么算、闹别扭几轮、怎么和好。",
   body: "每天的作息表（几点做什么）、体力怎么消耗恢复、可选周期模块（默认关）和生病。schedule.items 从早到晚排列，每一项做到下一项的开始时间。",
-  hobbies: "长期项目列表：每个项目由什么活动推进、分几步、每步累计多久。完成后自动记入成长。"
+  hobbies: "长期项目列表：每个项目由什么活动推进、分几步、每步累计多久。完成后自动记入成长。",
+  proactive: "主动私聊的节奏与开关。还必须在 AstrBot 插件配置里打开 proactive_enabled（默认关），并配置或自动记住主人私聊目标；满足条件后插件从真实状态抽由头，让模型写一句，经 context.send_message 真正发到私聊。"
 };
 const FIELD_HELP = {
   "name": "角色在面板和状态消息里显示的名字。AstrBot 配置里的 persona_name 填了会覆盖这里。",
@@ -131,7 +132,28 @@ const FIELD_HELP = {
   "projects[].activity_id": "哪个活动推进它：直接填作息表里某一项的 id，中文也行（例如「充电」「巡检」）。只要当前活动的 id 与这里完全一致就累计进度。",
   "projects[].name": "项目名字，完成时成长记录里会写「完成了《名字》」。",
   "projects[].steps": "步骤列表，一行一步；行数决定总共要完成几步（目前不显示每步文字）。",
-  "projects[].minutes_per_step": "每一步需要对应活动累计多少分钟；做别的活动暂停计时，已经攒的进度保留。"
+  "projects[].minutes_per_step": "每一步需要对应活动累计多少分钟；做别的活动暂停计时，已经攒的进度保留。",
+  "mood": "整体心情的衰减与对话增减参数；这里的数值都会实际生效，改了下一轮心跳/对话就按新值计算。",
+  "mood.baseline": "心情的基线值（0～1）：不聊天时心情会随时间回落到这里，状态缺失时也用它当初始值。默认 0.62。",
+  "mood.half_life_hours": "心情向基线回落一半需要多少小时（正数）；越小回落越快。默认 2。",
+  "mood.positive_delta": "主人这句话命中 positive_words 任意一个词时，心情加多少。默认 0.02。",
+  "mood.negative_delta": "没命中正向词、但命中 negative_words 任意一个词时，心情加多少（负数表示变差）。默认 -0.01。",
+  "mood.neutral_delta": "正向、负向词都没命中时，每次对话心情的微小变化量。默认 0.004。",
+  "mood.positive_words": "让心情上升的关键词，一行一个；主人消息里出现任意一个就算正向（同时命中正负时正向优先）。",
+  "mood.negative_words": "让心情下降的关键词，一行一个；主人消息里出现任意一个就算负向。",
+  "mood_hint": "状态提示里心情的措辞档位表（只影响注入给模型的定性描述，不显示数字）。",
+  "mood_hint.tiers": "心情档位：每项一个阈值 threshold 和一个词 word；按阈值从高到低匹配当前心情，都不到就取最低一档。emotion 模块关闭时不显示心情。",
+  "mood_hint.tiers[].threshold": "这一档的心情阈值（0～1）：当前心情大于等于它时用这一档的措辞。",
+  "mood_hint.tiers[].word": "这一档显示给模型的词，例如「心情不错」；不要写数字。",
+  "energy_hint": "状态提示里体力的措辞档位表（只影响注入给模型的定性描述，不显示数字）。",
+  "energy_hint.tiers": "体力档位：每项一个阈值 threshold 和一个词 word；按阈值从高到低匹配当前体力，都不到就取最低一档。body 模块关闭时不显示体力。",
+  "energy_hint.tiers[].threshold": "这一档的体力阈值（0～1）：当前体力大于等于它时用这一档的措辞。",
+  "energy_hint.tiers[].word": "这一档显示给模型的词，例如「有点累」；不要写数字。",
+  "enabled": "主动私聊的模板开关：必须和插件配置里的 proactive_enabled 总开关同时为 true 才会发送；任一关闭都只记录原因、不调用模型、不发送。enabled 随包默认 true，总开关随包默认 false。",
+  "daily_cap": "滚动 24 小时内最多主动发几条私聊，默认 1；填 0 = 完全停止发送。只有真正发出去（mark_sent）才占额度，模型失败或发送失败不占。",
+  "quiet_hours": "安静时段：两行 HH:MM（24 小时制），第一行开始、第二行结束；跨午夜（开始晚于结束，如 23:30 到 08:00）也支持。清空两行或起止相同可关闭安静时段。这段时间内不判定、不调用模型。",
+  "min_score": "由头最低分（0～1，默认 0.55）：低于它的候选直接跳过。候选自带分数：承诺约 0.72～0.86、今天的事 0.68、未完成项目 0.58～0.72、当前活动约 0.58～0.60、6 小时内外天气 0.56～0.60；调高只会更容易不发，调低可能选到较弱的由头。",
+  "same_topic_hours": "同一话题在多少小时内不重复：按 topic（项目、承诺、当前活动、天气、某件今天的事）去重；填 0 关闭话题去重。同一个由头还另有 24 小时去重。"
 };
 function helpPath(path) {
   return path.slice(1).reduce((out, part) =>

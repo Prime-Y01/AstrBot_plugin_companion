@@ -9,23 +9,23 @@ from . import body, emotion, hobbies, relation
 from .growth import maybe_add_first
 from .memory import append_memory
 from .store import Store
-
-POSITIVE = ("喜欢", "想你", "爱你", "抱", "亲", "乖", "可爱", "辛苦", "谢谢", "夸", "好棒", "开心")
-NEGATIVE = ("累", "烦", "难过", "生气", "委屈", "对不起", "讨厌", "滚")
+from .template import mood_config
 
 
 def _clamp(value):
     return max(0.0, min(1.0, value))
 
 
-def _bump_mood(store, now, delta):
+def _bump_mood(store, now, delta, settings=None):
+    settings = settings or mood_config(None)
+    baseline = settings["baseline"]
     mood = store.read("mood.json", {}) or {}
     try:
         value = float(mood.get("value"))
     except (TypeError, ValueError):
-        value = 0.62
+        value = baseline
     value = _clamp(value + delta)
-    store.write("mood.json", {"value": round(value, 4), "baseline": 0.62, "ts": int(now)})
+    store.write("mood.json", {"value": round(value, 4), "baseline": baseline, "ts": int(now)})
     return value
 
 
@@ -95,25 +95,41 @@ def on_message(store: Store, text_value, is_owner=True, now=None,
     if not is_owner:
         return {}
     now = time.time() if now is None else float(now)
-    positive = any(word in text_value for word in POSITIVE)
-    negative = any(word in text_value for word in NEGATIVE)
-    delta = 0.02 if positive else (-0.01 if negative else 0.004)
+    settings = mood_config(templates)
+    positive = any(word in text_value for word in settings["positive_words"])
+    negative = any(word in text_value for word in settings["negative_words"])
+    if positive:
+        delta = settings["positive_delta"]
+    elif negative:
+        delta = settings["negative_delta"]
+    else:
+        delta = settings["neutral_delta"]
 
-    mood = _bump_mood(store, now, delta)
+    mood = _bump_mood(store, now, delta, settings)
     mods = modules if isinstance(modules, dict) else {}
     _set_chat_activity(store, now, templates, mods)
     _touch_life(store, now)
     emotions = []
     sickness = ""
-    rel = {"promise": "", "made_up": False}
+    rel = {"promise": "", "promise_id": "", "id": "", "due": 0, "made_up": False,
+           "done": [], "cancelled": []}
     sulk = ""
+    broken = []
     if mods.get("emotion", True):
         emotions = _touch_emotion(store, now, text_value, templates)
     if mods.get("body", True):
         sickness = body.on_message(store, text_value, now=now, templates=templates)
     if mods.get("relation", True):
+        # Enforce deadlines before reading this message: an overdue promise is
+        # already broken even if this owner message says it was fulfilled later.
+        broken = relation.check_broken(store, now=now, templates=templates)
         rel = relation.observe(store, text_value, now=now, templates=templates)
         sulk = relation.note_owner_message(store, now=now, templates=templates)
+        if broken:
+            try:
+                mood = float((store.read("mood.json", {}) or {}).get("value", mood))
+            except (TypeError, ValueError):
+                pass
     store.append_jsonl("timeline/%s.jsonl" % datetime.fromtimestamp(now).strftime("%Y-%m-%d"), {
         "ts": int(now),
         "kind": "chat",
@@ -141,6 +157,7 @@ def on_message(store: Store, text_value, is_owner=True, now=None,
         "sickness": sickness,
         "relation": rel,
         "sulk": sulk,
+        "broken": broken,
         "negative": negative,
         "memory": memory_item is not None,
         "growth": growth_key,

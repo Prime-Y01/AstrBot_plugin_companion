@@ -2087,6 +2087,62 @@ def ui_command_status(now):
     }
 
 
+def _panel_json(path, default):
+    """Read a small JSON state file for the read-only proactive status card."""
+    try:
+        with open(path, "r", encoding="utf-8-sig") as fh:
+            return json.load(fh)
+    except Exception:  # noqa: BLE001 - a missing/broken file is shown as default
+        return default
+
+
+def build_proactive(now=None):
+    """Read-only status of the plugin's built-in proactive private messaging."""
+    now = time.time() if now is None else float(now)
+    runtime = _panel_json(DATA / "proactive" / "runtime.json", {}) or {}
+    state = _panel_json(DATA / "proactive" / "state.json", {}) or {}
+    owner = _panel_json(DATA / "proactive" / "owner_session.json", {}) or {}
+    template = _panel_json(DATA / "persona" / "proactive.json", None)
+    if not isinstance(template, dict):
+        template = _panel_json(ROOT / "templates" / "persona" / "proactive.json", {}) or {}
+    if not isinstance(runtime, dict):
+        runtime = {}
+    if not isinstance(state, dict):
+        state = {}
+    sent_24h = 0
+    for row in state.get("sent") or []:
+        if not isinstance(row, dict):
+            continue
+        try:
+            at = float(row.get("at") or 0)
+        except (TypeError, ValueError):
+            continue
+        if at and now - at < 86400:
+            sent_24h += 1
+    settings = {}
+    for key in ("enabled", "daily_cap", "quiet_hours", "min_score", "same_topic_hours"):
+        if key in template:
+            settings[key] = template.get(key)
+    return {
+        "built_in": True,
+        "running": bool(runtime.get("last_check_at") or runtime.get("last_action")),
+        "last_action": str(runtime.get("last_action") or ""),
+        "last_blocked": str(runtime.get("last_blocked") or ""),
+        "last_blocked_at": runtime.get("last_blocked_at") or 0,
+        "last_check_at": runtime.get("last_check_at") or 0,
+        "last_sent_at": runtime.get("last_sent_at") or 0,
+        "last_sent_type": str(runtime.get("last_sent_type") or ""),
+        "last_sent_reason": str(runtime.get("last_sent_reason") or ""),
+        "last_error": str(runtime.get("last_error") or ""),
+        "last_error_at": runtime.get("last_error_at") or 0,
+        "retry_after": runtime.get("retry_after") or 0,
+        "failure_count": runtime.get("failure_count") or 0,
+        "target_saved": bool(str(owner.get("umo") or "").strip()) if isinstance(owner, dict) else False,
+        "sent_24h": sent_24h,
+        "settings": settings,
+    }
+
+
 def build_all(now=None):
     now = time.time() if now is None else float(now)
     return {
@@ -2100,6 +2156,7 @@ def build_all(now=None):
         "growth": build_growth(now),
         "profile": dict(PROFILE),
         "features": dict(FEATURES),
+        "proactive": build_proactive(now),
         "meta": {
             "read_only": True,
             "data_dir": str(DATA),
@@ -2167,23 +2224,7 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("/api/sandbox/lab/"):
                 path = "/api/sandbox/" + path[len("/api/sandbox/lab/"):]
             if path == "/api/proactive":
-                try:
-                    import socket as _sock
-
-                    with _sock.create_connection(("127.0.0.1", 8766), timeout=0.4):
-                        alive = True
-                except Exception:  # noqa: BLE001
-                    alive = False
-                self._serve_json(
-                    {
-                        "ok": True,
-                        "proactive": {
-                            "running": alive,
-                            "url": "http://127.0.0.1:8766",
-                            "start": "安装 astrbot_plugin_proactive 后从插件页启动",
-                        },
-                    }
-                )
+                self._serve_json({"ok": True, "proactive": build_proactive()})
                 return
             if path == "/api/all":
                 self._serve_json(build_all())

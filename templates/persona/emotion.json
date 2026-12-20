@@ -1,7 +1,60 @@
 {
-  "_note": "情绪：有哪几种、多久消、什么话会触发。数值是强度增量，0~1。triggers 每条必须有 match 关键词；emotions 的 name 就是情绪标识。",
+  "_note": "情绪：有哪几种、多久消、什么话会触发。数值是强度增量，0~1。triggers 每条必须有 match 关键词；emotions 的 name 就是情绪标识。mood 是整体心情的衰减与对话增减参数；mood_hint 是状态提示里心情的措辞档位（阈值 + 词，只显示词不显示数字）。",
   "half_life_min": 12,
   "decay_to_baseline": true,
+  "mood": {
+    "_note": "整体心情（0～1）。mood.json 的值每隔一段时间按 half_life_hours（小时，半衰期）向 baseline（基线，0～1）回落；每次主人对话按关键词命中加一次：命中 positive_words 加 positive_delta，否则命中 negative_words 加 negative_delta，都没命中加 neutral_delta。默认值就是原先写死的 0.62 / 2 小时 / +0.02 / -0.01 / +0.004 与两组词；改这里后下一轮心跳/对话立即按新值计算，旧存档无需迁移。词表删空表示该类永不命中。",
+    "baseline": 0.62,
+    "half_life_hours": 2.0,
+    "positive_delta": 0.02,
+    "negative_delta": -0.01,
+    "neutral_delta": 0.004,
+    "positive_words": [
+      "喜欢",
+      "想你",
+      "爱你",
+      "抱",
+      "亲",
+      "乖",
+      "可爱",
+      "辛苦",
+      "谢谢",
+      "夸",
+      "好棒",
+      "开心"
+    ],
+    "negative_words": [
+      "累",
+      "烦",
+      "难过",
+      "生气",
+      "委屈",
+      "对不起",
+      "讨厌",
+      "滚"
+    ]
+  },
+  "mood_hint": {
+    "_note": "状态提示里心情的措辞档位：tiers 每项有 threshold（0～1 的阈值）和 word（要显示的词）。按 threshold 从高到低找第一个「当前心情 ≥ threshold」的档位；都不到就取最低一档。只显示 word、不显示数字；emotion 模块关闭时整段不显示。可自由增删档位。",
+    "tiers": [
+      {
+        "threshold": 0.7,
+        "word": "心情不错"
+      },
+      {
+        "threshold": 0.5,
+        "word": "心情平常"
+      },
+      {
+        "threshold": 0.3,
+        "word": "有点低落"
+      },
+      {
+        "threshold": 0.0,
+        "word": "心情很差"
+      }
+    ]
+  },
   "emotions": [
     {
       "name": "开心",

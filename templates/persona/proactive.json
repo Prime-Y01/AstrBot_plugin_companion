@@ -1,14 +1,16 @@
 {
-  "_note": "主动消息：引擎只判断「该不该发、说什么」，不负责发送。默认关闭。",
-  "enabled": false,
+  "_note": "主动私聊的节奏与开关。只有在 AstrBot 插件配置里打开 proactive_enabled（默认关），并且这里 enabled 为 true 时才会真正发送；消息由 AstrBot 当前对话模型写一句，经 context.send_message 发到目标私聊。",
+  "enabled": true,
   "daily_cap": 1,
   "quiet_hours": ["23:30", "08:00"],
   "min_score": 0.55,
   "same_topic_hours": 24,
   "_how_it_works": [
-    "候选由宿主自己给（四类：没说完的事 / 答应过的事 / 现在值得看的事 / 今天做完的事）",
-    "引擎按 min_score 过滤、按 same_topic_hours 去重、按 daily_cap 限频、按 quiet_hours 禁声",
-    "命中后只记 pending，不占额度；宿主真发出去后必须调 mark_sent() 才扣当天额度",
-    "睡着、在旁边、正在生气这些「该不该打扰」，由宿主的候选逻辑自己判断，引擎不管"
+    "总开关：插件配置 proactive_enabled 关闭时不判定、不调用模型、不发送；打开后还受这里的 enabled 控制。",
+    "目标私聊：插件配置 proactive_target_umo 留空时，自动用主人最近一次私聊的 UMO（只记 FriendMessage）；手填则优先用手填的。",
+    "由头只取真实状态：已开工未完成的爱好项目、还没到期的承诺、当前活动/天气记录、今天真实发生过的小事；拿不到就不发。",
+    "引擎按 min_score 过滤、按 same_topic_hours 去重、按 daily_cap 限频（滚动 24 小时，0=全停）、按 quiet_hours 禁声（写 [] 或相同起止时间可关掉安静时段）。",
+    "命中后只记 pending，不占额度；模型写成并经 context.send_message 真正发出去后才 mark_sent 扣额度。模型失败、空回复或发送失败不扣额度，会记录原因并等 15 分钟再试。",
+    "安静时段之外，正在闹别扭、正在主人聊天（with_owner）或处于深度休息（deep）时也不打扰。"
   ]
 }
