@@ -2,16 +2,12 @@
 """Time-based state transitions for the portable engine."""
 from __future__ import annotations
 
-from . import clock as time
 from datetime import datetime
 
 from . import body, emotion, hobbies, relation
+from . import clock as time
 from .store import Store
 from .template import DEFAULTS
-
-
-def _hours(now):
-    return datetime.fromtimestamp(now).hour
 
 
 def _minute(text):
@@ -25,11 +21,19 @@ def _minute(text):
         return None
 
 
-def _schedule_items(templates):
-    """Return sorted (minute, id, label) blocks from the body template.
+def _number(value, default=0.0):
+    try:
+        return float(value) if value is not None else default
+    except (TypeError, ValueError):
+        return default
 
-    Invalid or missing schedules fall back to the packaged defaults so a bad
-    override can never stop the heartbeat.
+
+def _schedule_items(templates):
+    """Return the user's activity blocks, independent of any human preset.
+
+    Each block is a copy of the configured item plus the parsed start minute
+    (``_minute``) and normalized optional fields. Invalid or missing schedules
+    fall back to the packaged preset so a bad override never stops the clock.
     """
     raw = None
     if isinstance(templates, dict):
@@ -45,31 +49,47 @@ def _schedule_items(templates):
         start = _minute(item.get("start"))
         aid = str(item.get("id") or "").strip()
         label = str(item.get("label") or aid).strip()
-        if start is not None and aid and label:
-            blocks.append((start, aid, label))
-    blocks.sort(key=lambda row: row[0])
+        if start is None or not aid or not label:
+            continue
+        block = dict(item)
+        block["_minute"] = start
+        block["_location"] = str(item.get("location") or "室内").strip() or "室内"
+        block["_away"] = bool(item.get("away"))
+        # None means "legacy item that predates custom energy rates".
+        block["_energy_per_hour"] = (
+            _number(item.get("energy_per_hour")) if item.get("energy_per_hour") is not None else None
+        )
+        block["_energy_on_enter"] = (
+            _number(item.get("energy_on_enter")) if item.get("energy_on_enter") is not None else None
+        )
+        blocks.append(block)
+    blocks.sort(key=lambda row: row["_minute"])
     if not blocks:
+        if raw is DEFAULTS["body"]["schedule"]["items"]:
+            raise RuntimeError("packaged schedule is invalid")
         return _schedule_items(None)
     return blocks
 
 
-def _next_activity(now, templates=None):
-    """Return (id, label, seconds left) for the timetable block at local time.
+def _locate(now, templates=None):
+    """Return the active block dict and seconds left until the next block.
 
-    The table is cyclic: the last block runs until the first block's start time
-    on the next day. That is how an overnight sleep block stays in one piece.
+    The timetable is cyclic: the last block runs until the first block's start
+    time on the next day. Labels, places, identifiers and energy rates all come
+    from the block itself; no identifier has built-in human behaviour.
     """
     stamp = datetime.fromtimestamp(now)
     minute = stamp.hour * 60 + stamp.minute + (stamp.second + stamp.microsecond / 1e6) / 60
     blocks = _schedule_items(templates)
     index = len(blocks) - 1
-    for i, (start, _, _) in enumerate(blocks):
-        if start <= minute:
+    for i, block in enumerate(blocks):
+        if block["_minute"] <= minute:
             index = i
         else:
             break
-    start, aid, label = blocks[index]
-    next_start = blocks[(index + 1) % len(blocks)][0]
+    block = blocks[index]
+    start = block["_minute"]
+    next_start = blocks[(index + 1) % len(blocks)]["_minute"]
     length = (next_start - start) % 1440 if len(blocks) > 1 else 1440
     if length == 0:
         length = 1440
@@ -77,24 +97,33 @@ def _next_activity(now, templates=None):
     # Guard against a clock jumping back over a boundary since the caller ticked.
     while elapsed >= length:
         index = (index + 1) % len(blocks)
-        start, aid, label = blocks[index]
-        next_start = blocks[(index + 1) % len(blocks)][0]
+        block = blocks[index]
+        start = block["_minute"]
+        next_start = blocks[(index + 1) % len(blocks)]["_minute"]
         length = (next_start - start) % 1440 if len(blocks) > 1 else 1440
         elapsed -= length
     remaining = max(1, round((length - elapsed) * 60))
-    return aid, label, remaining
+    return block, remaining
 
 
-def _room_for(activity_id):
-    if activity_id in ("sleep", "nap"):
-        return {"place": {"id": "home", "name": "家", "kind": "home", "district": ""}, "room": {"id": "bedroom", "name": "卧室", "together": False}}
-    if activity_id == "eat":
-        return {"place": {"id": "home", "name": "家", "kind": "home", "district": ""}, "room": {"id": "dining", "name": "餐桌", "together": False}}
-    if activity_id == "out":
-        return {"place": {"id": "outside", "name": "附近", "kind": "out", "district": ""}, "room": {"id": "outside", "name": "外面", "together": False}}
-    if activity_id == "study":
-        return {"place": {"id": "home", "name": "家", "kind": "home", "district": ""}, "room": {"id": "study", "name": "书房", "together": False}}
-    return {"place": {"id": "home", "name": "家", "kind": "home", "district": ""}, "room": {"id": "living", "name": "客厅", "together": False}}
+def _next_activity(now, templates=None):
+    """Return (id, label, seconds left) for the timetable block at local time."""
+    block, remaining = _locate(now, templates)
+    return block["id"], block["label"], remaining
+
+
+def _room_for(block):
+    """Build the panel location from the block's own location/away fields."""
+    place_name = str(block.get("_location") or "室内")
+    if block.get("_away"):
+        return {
+            "place": {"id": "outside", "name": place_name, "kind": "outdoor", "district": ""},
+            "room": {"id": "outside", "name": place_name, "together": False},
+        }
+    return {
+        "place": {"id": "home", "name": "家", "kind": "home", "district": ""},
+        "room": {"id": "indoor", "name": place_name, "together": False},
+    }
 
 
 def tick(store: Store, now=None, templates=None, modules=None):
@@ -112,7 +141,8 @@ def tick(store: Store, now=None, templates=None, modules=None):
     hobbies.account_activity(store, state, now, templates, mods)
     state["_tick_at"] = max(float(state.get("_tick_at") or now), now)
     changed = False
-    new_id, new_label, duration = _next_activity(now, templates)
+    block, duration = _locate(now, templates)
+    new_id, new_label = block["id"], block["label"]
     plan_end = int(round(now + duration))
     old = activity.get("id") or "idle"
     same_plan = (
@@ -131,12 +161,12 @@ def tick(store: Store, now=None, templates=None, modules=None):
             "started": int(activity.get("started") or now) if old == new_id else int(now),
             "expected_end": plan_end,
             "with_owner": False,
-            "deep": new_id in ("sleep", "nap"),
+            "deep": False,
         }
         state["history"] = history
         state["updated_at"] = int(now)
         store.write("rhythm/state.json", state)
-        room = _room_for(new_id)
+        room = _room_for(block)
         now_data = store.read("now.json", {}) or {}
         now_data.update({"place": room["place"], "room": room["room"], "updated_at": int(now)})
         store.write("now.json", now_data)
@@ -167,7 +197,7 @@ def tick(store: Store, now=None, templates=None, modules=None):
         state_now = store.read("rhythm/state.json", {}) or {}
         current_id = str((state_now.get("activity") or {}).get("id") or "")
         if mods.get("body", True):
-            body.advance(store, now, templates, activity_id=current_id)
+            body.advance(store, now, templates, activity_id=current_id, slot=block)
         if mods.get("relation", True):
             relation.check_broken(store, now, templates)
     except Exception:  # noqa: BLE001 - these layers must never stop the world

@@ -8,6 +8,7 @@ the user copy, so a typo cannot leave a half-saved template behind.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
@@ -102,6 +103,33 @@ def validate(name, data):
                 raise InvalidTemplate(f"body.schedule.items[{index}].id 只能用英文字母、数字、下划线或连字符")
             if not isinstance(item.get("label"), str) or not item["label"].strip():
                 raise InvalidTemplate(f"body.schedule.items[{index}].label 不能为空")
+            unknown = {key for key in item if not key.startswith("_")} - {
+                "start", "id", "label", "location", "away", "energy_per_hour", "energy_on_enter"}
+            if unknown:
+                raise InvalidTemplate(f"body.schedule.items[{index}] 有无效字段：{'、'.join(sorted(unknown))}")
+            if not isinstance(item.get("location"), str) or not item["location"].strip():
+                raise InvalidTemplate(f"body.schedule.items[{index}].location 不能为空（写活动所在场景名）")
+            if not isinstance(item.get("away"), bool):
+                raise InvalidTemplate(f"body.schedule.items[{index}].away 必须是 true 或 false")
+            for field in ("energy_per_hour", "energy_on_enter"):
+                value = item.get(field)
+                if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                    raise InvalidTemplate(f"body.schedule.items[{index}].{field} 必须是数字")
+                if not -10 <= value <= 10:
+                    raise InvalidTemplate(f"body.schedule.items[{index}].{field} 超出合理范围（-10～10）")
+    if name == "hobbies" and isinstance(data.get("projects"), list):
+        for index, project in enumerate(data["projects"]):
+            if not isinstance(project, dict):
+                raise InvalidTemplate(f"hobbies.projects[{index}] 应该是一个项目对象")
+            for field in ("id", "activity_id", "name"):
+                if not isinstance(project.get(field), str) or not project[field].strip():
+                    raise InvalidTemplate(f"hobbies.projects[{index}].{field} 不能为空")
+            steps = project.get("steps")
+            if not isinstance(steps, list) or not steps or any(not isinstance(step, str) or not step.strip() for step in steps):
+                raise InvalidTemplate(f"hobbies.projects[{index}].steps 至少要有一行非空步骤")
+            minutes = project.get("minutes_per_step")
+            if isinstance(minutes, bool) or not isinstance(minutes, (int, float)) or not math.isfinite(minutes) or minutes <= 0:
+                raise InvalidTemplate(f"hobbies.projects[{index}].minutes_per_step 必须是正数")
 
 
 def snapshot(plugin_dir, pkg_dir):

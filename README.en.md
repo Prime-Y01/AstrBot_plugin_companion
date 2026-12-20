@@ -131,8 +131,8 @@ Set identity, backstory and voice in AstrBot’s persona settings. Five editable
 | `example.json` | display name and third-person pronoun |
 | `emotion.json` | which feelings exist, how fast they fade, triggers, how to soothe |
 | `relation.json` | what counts as a promise, what a broken one costs, sulk rounds, making up |
-| `body.json` | the daily timetable (when to sleep, eat and what to do), energy curve, optional cycle module (**off by default**), sickness |
-| `hobbies.json` | long-running projects: activity kind, name, steps and minutes per step |
+| `body.json` | a completely customisable activity timetable (any id/label/location, per-activity energy rates), optional body module, cycle and sickness |
+| `hobbies.json` | long-running projects bound to any custom activity id, with steps and minutes per step |
 
 The default tables ship with the plugin. Edit the five effective tables field by field in the administrator-only Templates page in AstrBot (including the daily timetable in `body.schedule`); saving validates, backs up and hot-reloads them. A manual copy under `plugin_data/astrbot_plugin_companion/persona/` also takes priority over the packaged defaults. Field reference: [docs/templates.md](docs/templates.md). `engine/proactive.py` is a developer library API only; this plugin does not invoke it.
 

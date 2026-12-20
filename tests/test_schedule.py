@@ -31,9 +31,9 @@ class ScheduleTests(unittest.TestCase):
     def custom(self):
         tpl = copy.deepcopy(self.tpl)
         tpl["body"]["schedule"]["items"] = [
-            {"start": "08:00", "id": "eat", "label": "早餐"},
-            {"start": "08:30", "id": "draw", "label": "画画"},
-            {"start": "20:00", "id": "sleep", "label": "休息"},
+            {"start": "08:00", "id": "meal", "label": "早餐", "location": "补给站", "away": False, "energy_per_hour": -0.01, "energy_on_enter": 0.1},
+            {"start": "08:30", "id": "build", "label": "组装模型", "location": "工作台", "away": False, "energy_per_hour": -0.02, "energy_on_enter": 0},
+            {"start": "20:00", "id": "recharge", "label": "休眠", "location": "充电仓", "away": False, "energy_per_hour": 0.3, "energy_on_enter": 0},
         ]
         return tpl
 
@@ -55,22 +55,22 @@ class ScheduleTests(unittest.TestCase):
         tpl = self.custom()
         tick_mod.tick(self.store, now=at(7, 55), templates=tpl)
         state = json.loads((Path(self.tmp.name) / "rhythm" / "state.json").read_text(encoding="utf-8"))
-        self.assertEqual("sleep", state["activity"]["id"])
+        self.assertEqual("recharge", state["activity"]["id"])
         self.assertEqual(int(at(8, 0)), state["activity"]["expected_end"])
         tick_mod.tick(self.store, now=at(8, 0), templates=tpl)
         state = json.loads((Path(self.tmp.name) / "rhythm" / "state.json").read_text(encoding="utf-8"))
-        self.assertEqual("eat", state["activity"]["id"])
+        self.assertEqual("meal", state["activity"]["id"])
         self.assertEqual("早餐", state["activity"]["label"])
         self.assertEqual(int(at(8, 30)), state["activity"]["expected_end"])
         tick_mod.tick(self.store, now=at(8, 30), templates=tpl)
         state = json.loads((Path(self.tmp.name) / "rhythm" / "state.json").read_text(encoding="utf-8"))
-        self.assertEqual("draw", state["activity"]["id"])
+        self.assertEqual("build", state["activity"]["id"])
         self.assertEqual(int(at(20, 0)), state["activity"]["expected_end"])
 
     def test_hot_template_change_realigns_activity_at_next_tick(self):
         tpl = self.custom()
         tick_mod.tick(self.store, now=at(9, 0), templates=tpl)
-        tpl["body"]["schedule"]["items"][1] = {"start": "08:30", "id": "study", "label": "复习"}
+        tpl["body"]["schedule"]["items"][1] = {"start": "08:30", "id": "study", "label": "复习", "location": "工作台", "away": False, "energy_per_hour": -0.02, "energy_on_enter": 0}
         tick_mod.tick(self.store, now=at(9, 5), templates=tpl)
         state = json.loads((Path(self.tmp.name) / "rhythm" / "state.json").read_text(encoding="utf-8"))
         self.assertEqual("study", state["activity"]["id"])
@@ -109,6 +109,44 @@ class ScheduleTests(unittest.TestCase):
         self.assertNotIn("sleep", self.tpl["body"])
         self.assertNotIn("refuse", self.tpl["body"])
         self.assertTrue(self.tpl["body"]["schedule"]["items"])
+
+    def test_custom_nonhuman_activities_drive_room_energy_and_hobby(self):
+        tpl = self.custom()
+        tpl["hobbies"]["projects"] = [{
+            "id": "model", "activity_id": "build", "name": "组装模型",
+            "steps": ["骨架", "完成"], "minutes_per_step": 30,
+        }]
+        tpl["body"]["energy"]["start"] = 0.5
+        tick_mod.tick(self.store, now=at(8, 30), templates=tpl)
+        now_file = json.loads((Path(self.tmp.name) / "now.json").read_text(encoding="utf-8"))
+        self.assertEqual("工作台", now_file["room"]["name"])  # from the block's own location
+        self.assertEqual("home", now_file["place"]["kind"])
+        tick_mod.tick(self.store, now=at(9, 0), templates=tpl)
+        hobby = json.loads((Path(self.tmp.name) / "hobbies.json").read_text(encoding="utf-8"))
+        self.assertEqual(1, hobby["projects"]["model"]["step"])  # custom id advances the project
+        body = json.loads((Path(self.tmp.name) / "rhythm" / "body.json").read_text(encoding="utf-8"))
+        self.assertLess(body["energy"], 0.5)  # drain rate came from this custom block
+        tick_mod.tick(self.store, now=at(20, 0), templates=tpl)
+        now_file = json.loads((Path(self.tmp.name) / "now.json").read_text(encoding="utf-8"))
+        self.assertEqual("充电仓", now_file["room"]["name"])
+        state = json.loads((Path(self.tmp.name) / "rhythm" / "state.json").read_text(encoding="utf-8"))
+        self.assertEqual("recharge", state["activity"]["id"])
+        body_path = Path(self.tmp.name) / "rhythm" / "body.json"
+        body = json.loads(body_path.read_text(encoding="utf-8"))
+        body["energy"] = 0.2
+        body_path.write_text(json.dumps(body), encoding="utf-8")
+        before = 0.2
+        tick_mod.tick(self.store, now=at(21, 0), templates=tpl)
+        after = json.loads(body_path.read_text(encoding="utf-8"))["energy"]
+        self.assertGreater(after, before)  # this custom block recovers energy despite not being called "sleep"
+
+    def test_outdoor_flag_controls_place_without_magic_activity_ids(self):
+        tpl = self.custom()
+        tpl["body"]["schedule"]["items"][1].update(location="巡检路线", away=True)
+        tick_mod.tick(self.store, now=at(8, 30), templates=tpl)
+        now_file = json.loads((Path(self.tmp.name) / "now.json").read_text(encoding="utf-8"))
+        self.assertEqual("巡检路线", now_file["place"]["name"])
+        self.assertEqual("outdoor", now_file["place"]["kind"])
 
 
 if __name__ == "__main__":

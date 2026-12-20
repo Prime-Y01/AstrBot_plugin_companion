@@ -1,9 +1,9 @@
 {
-  "_note": "爱好：列出长期项目。每个有 id、kind（用哪个活动推进：watch/draw/game/读取 study|read）、name、steps（步骤名列表）和 minutes_per_step（每步累计分钟）。被打断会保留进度，全部完成后记入成长。",
+  "_note": "长期爱好项目：每个项目用 activity_id 绑定到作息表里你自己定义的活动 id（任意名字都行，比如充电、巡检），在该活动累计满 minutes_per_step 分钟就推进一步。完成所有 steps 自动记入成长。",
   "projects": [
     {
       "id": "series",
-      "kind": "watch",
+      "activity_id": "watch",
       "name": "追一部番",
       "steps": [
         "第 1 集",
@@ -15,7 +15,7 @@
     },
     {
       "id": "drawing",
-      "kind": "draw",
+      "activity_id": "draw",
       "name": "画一幅画",
       "steps": [
         "线稿",

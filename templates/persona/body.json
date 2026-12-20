@@ -1,65 +1,97 @@
 {
-  "_note": "身体与作息：几点做什么、体力怎么掉怎么回、周期性状态、生病表现。都可以改，也可以整块关掉。",
+  "_note": "作息与身体：作息表定义角色一天里有哪些状态和活动（完全自定义，不假设是人类）。下面的体力、周期、生病是可选模块，不用可以关闭 body_enabled。",
   "schedule": {
-    "_note": "每天的作息表。按本地时间排，从早到晚；每一项从 start 开始，做到下一项的 start（最后一项接到次日第一项）。start 用 HH:MM（24 小时制），id 是活动标识，label 是面板显示的名字。常用 id：sleep 睡觉、nap 午睡、eat 吃饭、out 出门、study 看书、draw 画画、watch 看番、game 游戏、idle 发呆。draw/watch/study/game 会推进爱好项目。改完保存，心跳下一次运行就按新表。",
+    "_note": "每个时段自己定义全部内容：start 开始时间（HH:MM，做到下一项开始，最后一项接次日第一项）；id 活动标识（任意英文，供爱好项目用 activity_id 引用）；label 显示的活动中文名；location 所在场景名；away 是否外出（开=地点显示为 outdoors，关=在“家”里对应房间）；energy_per_hour 在这个时段每小时增加多少体力（负数消耗、正数恢复、0 不变）；energy_on_enter 每次进入这个时段时一次性增加的体力（可写 0）。内置默认只是人类作息的一个例子，请按你的角色随意改。",
     "items": [
       {
         "start": "07:00",
         "id": "eat",
-        "label": "早饭"
+        "label": "早饭",
+        "location": "餐厅",
+        "away": false,
+        "energy_per_hour": -0.06,
+        "energy_on_enter": 0.15
       },
       {
         "start": "07:40",
         "id": "study",
-        "label": "看书"
+        "label": "看书",
+        "location": "书房",
+        "away": false,
+        "energy_per_hour": -0.06,
+        "energy_on_enter": 0
       },
       {
         "start": "12:00",
         "id": "eat",
-        "label": "午饭"
+        "label": "午饭",
+        "location": "餐厅",
+        "away": false,
+        "energy_per_hour": -0.06,
+        "energy_on_enter": 0.15
       },
       {
         "start": "12:40",
         "id": "nap",
-        "label": "午睡"
+        "label": "午睡",
+        "location": "卧室",
+        "away": false,
+        "energy_per_hour": 0.12,
+        "energy_on_enter": 0.2
       },
       {
         "start": "13:40",
         "id": "draw",
-        "label": "画画"
+        "label": "画画",
+        "location": "客厅",
+        "away": false,
+        "energy_per_hour": -0.06,
+        "energy_on_enter": 0
       },
       {
         "start": "18:00",
         "id": "eat",
-        "label": "晚饭"
+        "label": "晚饭",
+        "location": "餐厅",
+        "away": false,
+        "energy_per_hour": -0.06,
+        "energy_on_enter": 0.15
       },
       {
         "start": "18:40",
         "id": "out",
-        "label": "出门"
+        "label": "出门",
+        "location": "外面",
+        "away": true,
+        "energy_per_hour": -0.06,
+        "energy_on_enter": 0
       },
       {
         "start": "19:40",
         "id": "watch",
-        "label": "看番"
+        "label": "看番",
+        "location": "客厅",
+        "away": false,
+        "energy_per_hour": -0.06,
+        "energy_on_enter": 0
       },
       {
         "start": "23:00",
         "id": "sleep",
-        "label": "睡觉"
+        "label": "睡觉",
+        "location": "卧室",
+        "away": false,
+        "energy_per_hour": 0.12,
+        "energy_on_enter": 0
       }
     ]
   },
   "energy": {
-    "_note": "体力是 0 到 1 之间的小数。start 是初次使用的体力；每清醒一小时扣 decay_per_hour，睡着一小时加 sleep_recover_per_hour；每次进入吃饭/午睡分别加 meal_recover/nap_recover。",
-    "start": 0.75,
-    "decay_per_hour": 0.06,
-    "sleep_recover_per_hour": 0.12,
-    "nap_recover": 0.2,
-    "meal_recover": 0.15
+    "_note": "energy.start 是第一次启用时的体力初值（0～1）。之后每个时段每小时怎么变、进入时加多少，都在上面的作息表每一条里自己定义。",
+    "start": 0.75
   },
   "cycle": {
-    "_note": "【可选周期】默认关闭。length_days 几天一轮，active_days 前多少天有影响，intensity_curve 每天的影响程度（和 active_days 天数一致），energy_penalty 是每个活跃日开始时对体力的扣减。enabled=false 整块跳过。",
+    "_note": "【可选周期】默认关闭，不需要可整块忽略。经期、低电量周等都可以用：length_days 一个周期几天，active_days 前多少天有影响，intensity_curve 每天的影响程度（0～1，第几天取第几个，不够取最后一个），energy_penalty 每个活跃日开始时对体力的扣减。enabled=false 整块跳过。",
     "enabled": false,
     "length_days": 28,
     "active_days": 5,

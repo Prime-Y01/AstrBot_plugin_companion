@@ -157,14 +157,18 @@ def _active_sickness(data: dict, now: float) -> bool:
         return False
 
 
-def advance(store: Store, now=None, templates=None, activity_id="") -> dict:
+def advance(store: Store, now=None, templates=None, activity_id="", slot=None) -> dict:
     """Move energy forward for the elapsed time and the current activity.
 
     Args:
         store: State store.
         now: Current timestamp.
         templates: Loaded templates.
-        activity_id: Current activity id (``sleep`` / ``nap`` / ``eat`` / ...).
+        activity_id: Current activity id.
+        slot: The schedule block currently running. Its ``_energy_per_hour``
+        and ``_energy_on_enter`` values define what this activity does to
+        energy; ids have no inherent meaning. Old templates without those
+        fields keep the legacy rate behaviour as a compatibility fallback.
 
     Returns:
         Updated body state.
@@ -179,13 +183,19 @@ def advance(store: Store, now=None, templates=None, activity_id="") -> dict:
     prev_activity = str(data.get("last_activity") or "")
     energy = _clamp(_num(data.get("energy"), 0.75))
 
-    if activity_id in SLEEP_IDS:
+    custom_rate = slot.get("_energy_per_hour") if isinstance(slot, dict) else None
+    if custom_rate is not None:
+        # The user's own activity definition owns its effect on energy.
+        energy += _num(custom_rate) * hours
+        if activity_id != prev_activity:
+            energy += _num(slot.get("_energy_on_enter"), 0.0)
+    elif activity_id in SLEEP_IDS:
         energy += _num(conf.get("sleep_recover_per_hour"), 0.12) * hours
     else:
         energy -= _num(conf.get("decay_per_hour"), 0.06) * hours
 
     # Meals and naps pay once per activity change, not every heartbeat.
-    if activity_id != prev_activity:
+    if custom_rate is None and activity_id != prev_activity:
         if activity_id == "eat":
             energy += _num(conf.get("meal_recover"), 0.15)
         elif activity_id == "nap":

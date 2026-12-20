@@ -74,7 +74,10 @@ def advance(store: Store, activity_id, minutes, now=None, templates=None, *, gro
         Ids of projects that advanced at least one step.
     """
     spec = _spec(templates)
-    kind = ACTIVITY_KIND.get(str(activity_id or ""))
+    activity_id = str(activity_id or "")
+    # ``activity_id`` on a project is the generic, user-defined link to any
+    # timetable activity. The old kind lookup only serves legacy presets.
+    legacy_kind = ACTIVITY_KIND.get(activity_id)
     data = _state(store)
     # Pending events survive a failure between JSON replacement and SQLite commit.
     if growth_enabled and data.get("pending_growth"):
@@ -83,7 +86,7 @@ def advance(store: Store, activity_id, minutes, now=None, templates=None, *, gro
         minutes = float(minutes or 0)
     except (TypeError, ValueError):
         return []
-    if not kind or not isfinite(minutes) or minutes <= 0:
+    if not activity_id or not isfinite(minutes) or minutes <= 0:
         return []
     now = time.time() if now is None else float(now)
     # The cursor and progress are committed in the same file. A replay overlaps
@@ -97,7 +100,10 @@ def advance(store: Store, activity_id, minutes, now=None, templates=None, *, gro
     for project in spec.get("projects") or []:
         if not isinstance(project, dict):
             continue
-        if str(project.get("kind") or "") != kind:
+        if project.get("activity_id") is not None:
+            if str(project.get("activity_id")) != activity_id:
+                continue
+        elif legacy_kind is None or str(project.get("kind") or "") != legacy_kind:
             continue
         pid = str(project.get("id") or project.get("name") or "")
         if not pid:

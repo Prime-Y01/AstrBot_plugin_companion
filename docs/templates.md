@@ -9,8 +9,8 @@
 | `example.json` | 面板名字、叙述用的第三人称 | `name` `pronoun` |
 | `emotion.json` | 有哪几种情绪、多久消、什么话触发、怎么哄 | `emotions` `triggers` `soothe` |
 | `relation.json` | 什么算承诺、什么算失约、闹几轮、怎么和好 | `promise.match` `sulk.max_rounds` |
-| `body.json` | 每天的作息表、体力曲线、可选周期模块、生病 | `schedule.items` `energy` `cycle.enabled` |
-| `hobbies.json` | 长期爱好项目：每个项目的活动类型、步骤与每步时长 | `projects` |
+| `body.json` | 完全自定义的活动表（任一活动可定义场景、体力效果）、可选身体状态、周期模块、生病 | `schedule.items` `energy.start` `cycle.enabled` |
+| `hobbies.json` | 长期爱好项目：每个项目绑定到作息表里自己定义的活动 id，以及步骤与每步时长 | `projects` |
 
 ## 放哪、怎么改
 
@@ -25,7 +25,7 @@
 ## 三个原则
 
 1. **只放机制，不放内容**——表里没有任何具体人名、地名、番名；
-2. **每张表都能整块关掉**——`cycle.enabled=false` 就没有周期模块，`proactive.enabled=false` 就永不主动；
+2. **人类身体是可选的**——`body_enabled=false` 就完全不算体力、周期和生病；活动表仍按你定义的名字、场景和时间运行；`cycle.enabled=false` 单独关闭周期；
 3. **全部有默认值**——只改想改的，剩下留空也能跑。
 
 ## 关键字段
@@ -41,20 +41,32 @@
 
 **`body.schedule.items`**
 
-每天的作息表，在「角色模板 → 作息与身体」里逐条改。每一项写三个字段：`start`（开始时间，24 小时制 `HH:MM`）、`id`（活动标识）、`label`（面板上显示的名字）。它从 `start` 一直做到下一项的 `start`；最后一项接到次日第一项，所以把 `23:00` 的「睡觉」放在最后，就会一直睡到第二天第一项的起床时间。不用填结束时间，也不用把一天填满。
+这是角色的活动表，不限定人类：猫可以定义“睡纸箱”“巡客厅”“晒太阳”，机器人可以定义“充电”“巡检”“待机”，纯聊天 bot 可以定义任意数量、任意名字的活动。在「角色模板 → 作息与身体」里逐条改。每一项是一条完整的活动定义：
 
 ```json
-{"start": "13:40", "id": "draw", "label": "画画"}
+{
+  "start": "13:40", "id": "build", "label": "组装模型",
+  "location": "工作台", "away": false,
+  "energy_per_hour": -0.02, "energy_on_enter": 0
+}
 ```
 
-常用 `id`：`sleep` 睡觉、`nap` 午睡、`eat` 吃饭、`out` 出门、`study` 看书、`draw` 画画、`watch` 看番、`game` 打游戏、`idle` 发呆。`draw` / `watch` / `study` / `game` 会按 `hobbies.json` 推进对应的爱好项目；换成别的词也能用，只是面板显示为普通室内活动，不推进爱好。开始时间不能重复，至少保留一条；保存时校验，心跳下一次运行按新表走，已经开始的旧活动也会立刻对齐新表。
+字段含义：
+
+- `start`：开始时间，24 小时制 `HH:MM`。它从 `start` 一直做到下一项的 `start`；最后一项接到次日第一项。不用填结束时间。
+- `id`：活动标识，任意英文字母/数字/下划线都行，没有内置语义。爱好项目用 `activity_id` 写同一个 id 就会在这个活动累计进度，包括“充电”“巡检”这种自定义活动。
+- `label`：显示名，任何语言、任何称呼都行。
+- `location`：所在场景/房间名，直接显示在状态面板；`away=false` 表示在“家”里的这个房间，`away=true` 表示外出，地点显示为 `location`。
+- `energy_per_hour`：在这个时段每小时体力变化；正数恢复、负数消耗、0 不变。只有开启身体模块时才计算。
+- `energy_on_enter`：刚进入这个时段时一次性增加的体力，比如吃饭/补给可填 0.15，不需要就填 0。
+
+默认模板只是“人类作息”的一个例子，不是引擎假设：引擎不会因为 `id` 叫 `sleep`、`eat`、`nap`、`draw` 就特殊对待它。开始时间不能重复，至少保留一条，每条都需填全上述字段；保存时校验，心跳下一次按新表走，已经开始的旧活动立即对齐新表。如果不想算体力/周期/生病，在 AstrBot 插件配置把 `body_enabled` 关掉即可，活动表和场景仍然工作。
 
 **`body.cycle`**
-默认 `enabled: false`。要用就把 `enabled` 打开，`active_days` 与 `intensity_curve` 长度要一致。
-它是通用模块——叫什么、代表什么，由使用者定义。
+默认 `enabled: false`。要用就把 `enabled` 打开；`intensity_curve` 第几天取第几个数，超出长度取最后一个。`energy_penalty` 在每个活跃日开始时扣一次。它是通用模块——叫什么、代表什么，由使用者定义；完全不用身体模块时可以整块忽略。
 
 **情绪与关系里的列表**
-`emotions` 的 `name` 就是情绪标识，触发器和 `effects` 里的键要和它对上；`triggers` 每条要有 `match` 关键词和 `effects`；`hobbies.projects` 的每个项目都要有 `id`、`kind`、`name`、`steps`、`minutes_per_step`。通过页面添加条目时会复制上一条作为模板，记得改掉重复的名字/关键词。
+`emotions` 的 `name` 就是情绪标识，触发器和 `effects` 里的键要和它对上；`triggers` 每条要有 `id`、`match` 关键词和 `effects`；`hobbies.projects` 的每个项目都要有 `id`、`activity_id`（对应作息表里某项的 `id`）、`name`、`steps`、`minutes_per_step`。通过页面添加条目时会复制上一条作为模板，记得改掉重复的名字/关键词。
 
 ## 坏了怎么办
 

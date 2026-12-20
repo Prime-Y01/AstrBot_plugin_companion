@@ -69,8 +69,8 @@ AstrBot/data/plugin_data/astrbot_plugin_companion/
 | `example.json` | 面板显示的名字、叙述用的第三人称称呼 |
 | `emotion.json` | 有哪几种情绪、多久消、什么话触发、怎么哄 |
 | `relation.json` | 什么算承诺、到期没做怎么算、闹几轮、怎么和好 |
-| `body.json` | 每天的作息表（几点睡、几点吃、下午做什么）、体力曲线、可选周期模块（**默认关**）、生病 |
-| `hobbies.json` | 长期项目的活动类型、名字、步骤与每步累计时长 |
+| `body.json` | 完全自定义的活动表（任意名称、场景、每小时/进入时的体力变化）、可选身体模块、周期、生病 |
+| `hobbies.json` | 长期项目：绑定哪个自定义活动 id、名字、步骤与每步累计时长 |
 
 默认模板随包发布，装上就能用。想改字段，用管理员账号在 AstrBot WebUI 打开本插件的「角色模板」页逐项修改；保存时自动校验、备份并立即生效。
 字段说明见 [docs/templates.md](docs/templates.md)。`engine/proactive.py` 是给开发者的库接口，当前插件不会自动调用它。
@@ -79,7 +79,7 @@ AstrBot/data/plugin_data/astrbot_plugin_companion/
 
 ## 让角色自己完成一件事
 
-使用默认的 `source_mode=plugin`，保持 `hobbies_enabled` 和 `growth_enabled` 开启并让机器人运行。默认绘画项目分为线稿、上色和收尾，每累计 30 分钟画画推进一步。中断后从已有进度继续，完成时自动写入带角色名和日期的成长记录，面板可查。你也可以编辑爱好模板中的项目名、活动类型、步骤和时长。这里记录的是角色在引擎内的活动进度。
+使用默认的 `source_mode=plugin`，保持 `hobbies_enabled` 和 `growth_enabled` 开启并让机器人运行。默认绘画项目分为线稿、上色和收尾，每累计 30 分钟画画推进一步。中断后从已有进度继续，完成时自动写入带角色名和日期的成长记录，面板可查。你也可以编辑爱好模板中的项目名、绑定的活动 id、步骤和时长。这里记录的是角色在引擎内的活动进度。
 
 ## 选哪些模块（v0.6 新增）
 
@@ -515,7 +515,7 @@ Internal docs under docs/ must never be shipped in this package.
 |---|---|
 | **今日线**（想法 / 聊天 / 日记收成一条线） | **已开源**：`engine/thread.py`（24h 去重、最多 40 条、跨天清空） |
 | **主动判定**（四类由头 + 限频 + 安静时段） | **已开源**：`engine/proactive.py`；只判定、不发消息，发送由宿主接 |
-| 按模板自动切换作息（到点起床、吃饭、画画、睡觉） | **已开源**：在「角色模板 → 作息与身体」改 `body.schedule` |
+| 完全自定义的活动表（不假设人类；到点自动切换） | **已开源**：在「角色模板 → 作息与身体」改 `body.schedule`，每个活动自带场景、体力变化；可按任意活动 id 绑定爱好 |
 | 模拟页「实验」：假时钟 + 隔离运行 + 6 个预设（daily/away3d/reunion/quarrel/sick/preperiod）+ 1/3/7 天 + 可选 seed | **v0.3 已开源** |
 | **作息 / 情绪 / 关系 / 爱好模板化** | **已开源**：在 AstrBot「角色模板」页改五张实际生效的表（含 `body.schedule`） |
 | **记忆接口** | 默认使用内置核心；当前不提供 HTTP 客户端 |
