@@ -131,11 +131,11 @@ Set identity, backstory and voice in AstrBot’s persona settings. Six JSON file
 | `example.json` | name, third-person pronoun, gender (**empty = unspecified**), speaking style |
 | `emotion.json` | which feelings exist, how fast they fade, triggers, how to soothe |
 | `relation.json` | what counts as a promise, what a broken one costs, sulk rounds, making up |
-| `body.json` | energy curve, optional cycle module (**off by default**), sickness, refusal |
+| `body.json` | the daily timetable (when to sleep, eat and what to do), energy curve, optional cycle module (**off by default**), sickness |
 | `proactive.json` | switch, daily cap, quiet hours, minimum score, same-topic window |
 | `hobbies.json` | long-running projects, steps, resuming after interruption |
 
-The six default tables ship with the plugin. Edit them field by field in the administrator-only Templates page in AstrBot; saving validates, backs up and hot-reloads them. A manual copy under `plugin_data/astrbot_plugin_companion/persona/` also takes priority over the packaged defaults. Field reference: [docs/templates.md](docs/templates.md);
+The default tables ship with the plugin. Edit the five effective tables field by field in the administrator-only Templates page in AstrBot (including the daily timetable in `body.schedule`); saving validates, backs up and hot-reloads them. A manual copy under `plugin_data/astrbot_plugin_companion/persona/` also takes priority over the packaged defaults. Field reference: [docs/templates.md](docs/templates.md);
 wiring proactive sending: [docs/proactive.md](docs/proactive.md).
 
 ## Pick your modules (v0.6)
@@ -150,7 +150,6 @@ no judgement, no panel card:
 | `relation_enabled` | no promises, no broken-promise handling, no sulk |
 | `hobbies_enabled` | long-running projects stop advancing |
 | `growth_enabled` | no "first time" milestones, no growth card |
-| `proactive_enabled` | the decider never runs |
 | `panel_enabled` | the panel is not started |
 | `memory_enabled` | automatic memory disabled |
 

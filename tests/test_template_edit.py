@@ -21,7 +21,8 @@ class TemplateEditTests(unittest.TestCase):
 
     def test_packaged_defaults_pass_validation(self):
         snap = template_edit.snapshot(self.plugin_dir, PKG)
-        self.assertEqual(set(snap["files"]), set(persona_templates.FILES))
+        self.assertEqual(set(snap["files"]), set(template_edit.EDITABLE))
+        self.assertNotIn("proactive", snap["files"])
         self.assertTrue(all(item["source"] == "default" for item in snap["files"].values()))
         candidate = {name: item["data"] for name, item in snap["files"].items()}
         template_edit.validate_all(candidate)
@@ -62,13 +63,15 @@ class TemplateEditTests(unittest.TestCase):
 
     def test_invalid_changes_write_nothing(self):
         with self.assertRaises(template_edit.InvalidTemplate):
-            template_edit.apply(self.plugin_dir, PKG, edits={"example": {"age": "二十二"}})
+            template_edit.apply(self.plugin_dir, PKG, edits={"example": {"name": 22}})
         with self.assertRaises(template_edit.InvalidTemplate):
             template_edit.apply(self.plugin_dir, PKG, edits={"emotion": {"half_life_min": "很久"}})
         with self.assertRaises(template_edit.InvalidTemplate):
             template_edit.apply(self.plugin_dir, PKG, edits={"hobbies": ["不是对象"]})
         with self.assertRaises(template_edit.InvalidTemplate):
             template_edit.apply(self.plugin_dir, PKG, edits={"../evil": {}})
+        with self.assertRaises(template_edit.InvalidTemplate):
+            template_edit.apply(self.plugin_dir, PKG, edits={"proactive": {"enabled": True}})
         with self.assertRaises(template_edit.InvalidTemplate):
             template_edit.apply(self.plugin_dir, PKG, edits={})
         self.assertFalse((self.plugin_dir / "persona").exists())
@@ -88,11 +91,11 @@ class TemplateEditTests(unittest.TestCase):
         snap = template_edit.snapshot(self.plugin_dir, PKG)
         data = snap["files"]["example"]["data"]
         self.assertIn("_note", data)
-        data["one_line"] = "新的简介"
+        data["pronoun"] = "他"
         template_edit.apply(self.plugin_dir, PKG, edits={"example": data})
         saved = json.loads((self.plugin_dir / "persona" / "example.json").read_text(encoding="utf-8"))
         self.assertIn("_note", saved)
-        self.assertEqual("新的简介", saved["one_line"])
+        self.assertEqual("他", saved["pronoun"])
 
 
 if __name__ == "__main__":

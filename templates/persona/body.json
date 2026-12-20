@@ -1,42 +1,90 @@
 {
-  "_note": "身体：体力怎么掉怎么回、周期性状态、生病表现。全部可调、可关。默认是最中性的配置。",
+  "_note": "身体与作息：几点做什么、体力怎么掉怎么回、周期性状态、生病表现。都可以改，也可以整块关掉。",
+  "schedule": {
+    "_note": "每天的作息表。按本地时间排，从早到晚；每一项从 start 开始，做到下一项的 start（最后一项接到次日第一项）。start 用 HH:MM（24 小时制），id 是活动标识，label 是面板显示的名字。常用 id：sleep 睡觉、nap 午睡、eat 吃饭、out 出门、study 看书、draw 画画、watch 看番、game 游戏、idle 发呆。draw/watch/study/game 会推进爱好项目。改完保存，心跳下一次运行就按新表。",
+    "items": [
+      {
+        "start": "07:00",
+        "id": "eat",
+        "label": "早饭"
+      },
+      {
+        "start": "07:40",
+        "id": "study",
+        "label": "看书"
+      },
+      {
+        "start": "12:00",
+        "id": "eat",
+        "label": "午饭"
+      },
+      {
+        "start": "12:40",
+        "id": "nap",
+        "label": "午睡"
+      },
+      {
+        "start": "13:40",
+        "id": "draw",
+        "label": "画画"
+      },
+      {
+        "start": "18:00",
+        "id": "eat",
+        "label": "晚饭"
+      },
+      {
+        "start": "18:40",
+        "id": "out",
+        "label": "出门"
+      },
+      {
+        "start": "19:40",
+        "id": "watch",
+        "label": "看番"
+      },
+      {
+        "start": "23:00",
+        "id": "sleep",
+        "label": "睡觉"
+      }
+    ]
+  },
   "energy": {
+    "_note": "体力是 0 到 1 之间的小数。start 是初次使用的体力；每清醒一小时扣 decay_per_hour，睡着一小时加 sleep_recover_per_hour；每次进入吃饭/午睡分别加 meal_recover/nap_recover。",
     "start": 0.75,
     "decay_per_hour": 0.06,
     "sleep_recover_per_hour": 0.12,
     "nap_recover": 0.2,
-    "meal_recover": 0.15,
-    "low_threshold": 0.25,
-    "_note": "低于 low_threshold 时，出门类活动会被自动排除。"
+    "meal_recover": 0.15
   },
   "cycle": {
-    "_note": "【可选模块】周期性身体状态，默认关闭。经期只是它的一种用法；也可以拿来模拟「低电量周」「情绪周期」，或者干脆不用。",
+    "_note": "【可选周期】默认关闭。length_days 几天一轮，active_days 前多少天有影响，intensity_curve 每天的影响程度（和 active_days 天数一致），energy_penalty 是每个活跃日开始时对体力的扣减。enabled=false 整块跳过。",
     "enabled": false,
-    "name": "周期",
     "length_days": 28,
     "active_days": 5,
-    "intensity_curve": [0.8, 0.9, 0.7, 0.5, 0.35],
-    "energy_penalty": 0.15,
-    "_note2": "active_days 与 intensity_curve 长度要一致；enabled=false 时整块跳过。"
-  },
-  "sleep": {
-    "need_hours": 8,
-    "debt_threshold_hours": 2,
-    "nap_window": ["13:00", "21:00"],
-    "nap_minutes": [45, 75]
+    "intensity_curve": [
+      0.8,
+      0.9,
+      0.7,
+      0.5,
+      0.35
+    ],
+    "energy_penalty": 0.15
   },
   "sick": {
-    "_note": "生病是状态机，不是随机惩罚；概率由模板定。",
-    "trigger": ["淋雨", "着凉", "熬夜"],
+    "_note": "生病状态：主人消息里出现 trigger 里的词时，以 probability（0~1）的概率生病；duration_hours 是持续小时数的 [最少, 最多]；pain_extra 是额外不适，energy_cap 是生病时体力上限。",
+    "trigger": [
+      "淋雨",
+      "着凉",
+      "熬夜"
+    ],
     "probability": 0.15,
-    "duration_hours": [12, 36],
+    "duration_hours": [
+      12,
+      36
+    ],
     "pain_extra": 0.2,
     "energy_cap": 0.35
-  },
-  "refuse": {
-    "_note": "身体不舒服时可以拒绝，拒绝不需要理由。",
-    "enabled": true,
-    "pain_threshold": 0.6,
-    "energy_threshold": 0.2
   }
 }

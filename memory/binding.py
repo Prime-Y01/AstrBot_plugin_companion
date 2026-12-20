@@ -14,7 +14,7 @@ def describe(owners, enabled, backend, external, demo):
     state, source = 'unbound', 'none'
     if not enabled or backend == 'none':
         state = 'disabled'
-    elif external or backend == 'http':
+    elif external:
         state, source = 'external', 'external'
     elif backend != 'core':
         state = 'unavailable'

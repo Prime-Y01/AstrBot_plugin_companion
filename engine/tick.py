@@ -7,33 +7,82 @@ from datetime import datetime
 
 from . import body, emotion, hobbies, relation
 from .store import Store
+from .template import DEFAULTS
 
 
 def _hours(now):
     return datetime.fromtimestamp(now).hour
 
 
-def _next_activity(now):
-    hour = _hours(now)
-    if hour < 7:
-        return "sleep", "睡觉", 3 * 3600
-    if hour < 9:
-        return "eat", "吃饭", 40 * 60
-    if hour < 12:
-        return "study", "看书", 45 * 60
-    if hour < 13:
-        return "eat", "吃饭", 40 * 60
-    if hour < 15:
-        return "nap", "午睡", 40 * 60
-    if hour < 18:
-        return "draw", "画画", 50 * 60
-    if hour < 19:
-        return "out", "出门", 30 * 60
-    if hour < 21:
-        return "eat", "吃饭", 40 * 60
-    if hour < 23:
-        return "watch", "看番", 60 * 60
-    return "sleep", "睡觉", 7 * 3600
+def _minute(text):
+    """Parse ``HH:MM`` to a minute of day, or None when invalid."""
+    try:
+        hour, minute = (int(part) for part in str(text).split(":"))
+        if not (0 <= hour <= 23 and 0 <= minute <= 59):
+            return None
+        return hour * 60 + minute
+    except (ValueError, TypeError):
+        return None
+
+
+def _schedule_items(templates):
+    """Return sorted (minute, id, label) blocks from the body template.
+
+    Invalid or missing schedules fall back to the packaged defaults so a bad
+    override can never stop the heartbeat.
+    """
+    raw = None
+    if isinstance(templates, dict):
+        spec = templates.get("body")
+        if isinstance(spec, dict) and isinstance(spec.get("schedule"), dict):
+            raw = spec["schedule"].get("items")
+    if raw is None:
+        raw = DEFAULTS["body"]["schedule"]["items"]
+    blocks = []
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict):
+            continue
+        start = _minute(item.get("start"))
+        aid = str(item.get("id") or "").strip()
+        label = str(item.get("label") or aid).strip()
+        if start is not None and aid and label:
+            blocks.append((start, aid, label))
+    blocks.sort(key=lambda row: row[0])
+    if not blocks:
+        return _schedule_items(None)
+    return blocks
+
+
+def _next_activity(now, templates=None):
+    """Return (id, label, seconds left) for the timetable block at local time.
+
+    The table is cyclic: the last block runs until the first block's start time
+    on the next day. That is how an overnight sleep block stays in one piece.
+    """
+    stamp = datetime.fromtimestamp(now)
+    minute = stamp.hour * 60 + stamp.minute + (stamp.second + stamp.microsecond / 1e6) / 60
+    blocks = _schedule_items(templates)
+    index = len(blocks) - 1
+    for i, (start, _, _) in enumerate(blocks):
+        if start <= minute:
+            index = i
+        else:
+            break
+    start, aid, label = blocks[index]
+    next_start = blocks[(index + 1) % len(blocks)][0]
+    length = (next_start - start) % 1440 if len(blocks) > 1 else 1440
+    if length == 0:
+        length = 1440
+    elapsed = minute - start if minute >= start else minute + 1440 - start
+    # Guard against a clock jumping back over a boundary since the caller ticked.
+    while elapsed >= length:
+        index = (index + 1) % len(blocks)
+        start, aid, label = blocks[index]
+        next_start = blocks[(index + 1) % len(blocks)][0]
+        length = (next_start - start) % 1440 if len(blocks) > 1 else 1440
+        elapsed -= length
+    remaining = max(1, round((length - elapsed) * 60))
+    return aid, label, remaining
 
 
 def _room_for(activity_id):
@@ -63,16 +112,24 @@ def tick(store: Store, now=None, templates=None, modules=None):
     hobbies.account_activity(store, state, now, templates, mods)
     state["_tick_at"] = max(float(state.get("_tick_at") or now), now)
     changed = False
-    if (expected and now >= float(expected)) or (activity.get("id") == "idle" and not expected):
-        old = activity.get("id") or "idle"
+    new_id, new_label, duration = _next_activity(now, templates)
+    plan_end = int(round(now + duration))
+    old = activity.get("id") or "idle"
+    same_plan = (
+        old == new_id
+        and activity.get("label") == new_label
+        and expected is not None
+        and abs(float(expected) - plan_end) <= 2
+    )
+    if not same_plan:
         history = state.get("history") if isinstance(state.get("history"), list) else []
-        history = history[-48:] + [{"id": old, "to": int(now)}]
-        new_id, new_label, duration = _next_activity(now)
+        if old != new_id:
+            history = history[-48:] + [{"id": old, "to": int(now)}]
         state["activity"] = {
             "id": new_id,
             "label": new_label,
-            "started": int(now),
-            "expected_end": int(now) + duration,
+            "started": int(activity.get("started") or now) if old == new_id else int(now),
+            "expected_end": plan_end,
             "with_owner": False,
             "deep": new_id in ("sleep", "nap"),
         }
@@ -89,8 +146,7 @@ def tick(store: Store, now=None, templates=None, modules=None):
             "text": "%s -> %s" % (old, new_id),
         })
         changed = True
-    else:
-        store.write("rhythm/state.json", state)
+    store.write("rhythm/state.json", state)
 
     mood = store.read("mood.json", {}) or {}
     value = mood.get("value")

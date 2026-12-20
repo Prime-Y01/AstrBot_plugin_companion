@@ -70,7 +70,8 @@ class ModuleSwitchTests(unittest.TestCase):
 
     def test_body_on_changes_energy(self):
         self.store.write("rhythm/body.json", {"energy": 0.5, "updated_at": T0})
-        tick(self.store, now=T0 + 3600, templates=TPL, modules={"body": True})
+        # T0+4h is the default schedule's study block, not a meal or sleep.
+        tick(self.store, now=T0 + 4 * 3600, templates=TPL, modules={"body": True})
         self.assertLess(self._read("rhythm/body.json")["energy"], 0.5)
 
     def test_hobbies_off_does_not_advance(self):

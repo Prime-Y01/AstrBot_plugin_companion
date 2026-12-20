@@ -27,17 +27,7 @@ FILES = ("example", "emotion", "relation", "body", "proactive", "hobbies")
 DEFAULTS: dict[str, dict] = {
     "example": {
         "name": "TA",
-        "nickname": "",
-        "age": 0,
-        "gender": "",
         "pronoun": "TA",
-        "owner_call": "你",
-        "timezone": "Asia/Shanghai",
-        "city": "",
-        "district": "",
-        "one_line": "",
-        "speaking_style": [],
-        "dislikes": [],
     },
     "emotion": {
         "half_life_min": 12,
@@ -49,10 +39,9 @@ DEFAULTS: dict[str, dict] = {
     },
     "relation": {
         "promise": {"match": [], "default_hours": 24, "max_open": 8},
-        "broken": {"mood_delta": -0.08, "emotion": {}, "same_target_hours": 72},
-        "sulk": {"max_rounds": 2, "reply_style": "", "escalate_if_repeated": 1.5},
-        "makeup": {"match": [], "cooldown_min": 10},
-        "disagree": {"enabled": False, "probability": 0.0, "topics": []},
+        "broken": {"mood_delta": -0.08, "emotion": {}},
+        "sulk": {"max_rounds": 2},
+        "makeup": {"match": []},
     },
     "body": {
         "energy": {
@@ -61,12 +50,22 @@ DEFAULTS: dict[str, dict] = {
             "sleep_recover_per_hour": 0.12,
             "nap_recover": 0.2,
             "meal_recover": 0.15,
-            "low_threshold": 0.25,
         },
-        "cycle": {"enabled": False, "length_days": 28, "active_days": 0, "intensity_curve": []},
-        "sleep": {"need_hours": 8, "debt_threshold_hours": 2},
-        "sick": {"trigger": [], "probability": 0.0, "duration_hours": [12, 36]},
-        "refuse": {"enabled": True, "pain_threshold": 0.6, "energy_threshold": 0.2},
+        "cycle": {"enabled": False, "length_days": 28, "active_days": 0, "intensity_curve": [], "energy_penalty": 0.0},
+        "sick": {"trigger": [], "probability": 0.0, "duration_hours": [12, 36], "pain_extra": 0.2, "energy_cap": 0.35},
+        "schedule": {
+            "items": [
+                {"start": "07:00", "id": "eat", "label": "早饭"},
+                {"start": "07:40", "id": "study", "label": "看书"},
+                {"start": "12:00", "id": "eat", "label": "午饭"},
+                {"start": "12:40", "id": "nap", "label": "午睡"},
+                {"start": "13:40", "id": "draw", "label": "画画"},
+                {"start": "18:00", "id": "eat", "label": "晚饭"},
+                {"start": "18:40", "id": "out", "label": "出门"},
+                {"start": "19:40", "id": "watch", "label": "看番"},
+                {"start": "23:00", "id": "sleep", "label": "睡觉"},
+            ]
+        },
     },
     "proactive": {
         "enabled": False,
@@ -75,7 +74,7 @@ DEFAULTS: dict[str, dict] = {
         "same_topic_hours": 24,
         "quiet_hours": ["23:30", "08:00"],
     },
-    "hobbies": {"slots": 2, "resume_after_break": True, "projects": [], "max_open": 2},
+    "hobbies": {"projects": []},
 }
 
 

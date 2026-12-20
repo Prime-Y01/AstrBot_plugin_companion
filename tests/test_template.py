@@ -33,7 +33,6 @@ class TemplateTests(unittest.TestCase):
         data = template.load(self.tmp / "nope")
         self.assertEqual("TA", data["example"]["name"])
         self.assertEqual("TA", data["example"]["pronoun"])
-        self.assertEqual("", data["example"]["gender"])
         self.assertFalse(data["body"]["cycle"]["enabled"])
         self.assertFalse(data["proactive"]["enabled"])
 

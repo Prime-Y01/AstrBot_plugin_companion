@@ -2,12 +2,11 @@
 
 > **v0.7.0 起随包内置。** 不用另跑服务，装上就有记忆库。
 
-## 三种后端
+## 两种可用后端
 
 | `memory_backend` | 行为 | 数据放哪 |
 |---|---|---|
 | `core`（默认） | 包内记忆核心：SQLite + FTS5/BM25（可选 FAISS 向量） | 插件数据目录下 `memory/owners/<账号摘要>/memory.db`（已认领的旧库使用原路径） |
-| `http` | 调外部记忆服务 `memory_url` | 你自己服务那边 |
 | `none` | 关闭 | 不建库 |
 
 **永远不碰 AstrBot 自己的记忆库，也不碰其他记忆插件的数据库。** 每个安装一份自己的库。
@@ -31,23 +30,6 @@ jieba>=0.42
 ```
 
 AstrBot 会在装插件时解析 `requirements.txt`；三个依赖都失败也能跑，只是检索退化成最朴素的关键词匹配。
-
-## 想外接自己的记忆
-
-```json
-"memory_backend": "http",
-"memory_url": "http://127.0.0.1:8790",
-"memory_timeout": 3
-```
-
-服务实现三个接口即可：
-
-```
-POST /recall   {query, limit} -> {"items": ["..."]}
-POST /remember {text, kind}
-POST /forget   {id}
-```
-
 
 ## 语义召回（可选）
 

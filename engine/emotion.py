@@ -247,7 +247,7 @@ def observe(store: Store, text, now=None, templates=None, cause="") -> list[str]
     except (TypeError, ValueError):
         cool_min = 0.0
     try:
-        cool_factor = float(cool_cfg.get("factor") or 1.0)
+        cool_factor = float(cool_cfg.get("factor") if cool_cfg.get("factor") is not None else 1.0)
     except (TypeError, ValueError):
         cool_factor = 1.0
 

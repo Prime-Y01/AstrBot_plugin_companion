@@ -8,14 +8,13 @@
 | 情绪与关系 | 让聊天触发情绪变化并随时间平复，记录承诺、失约和关系变化。 |
 | 爱好与成长 | 跟踪长期兴趣项目，记录第一次完成某件事的日期。 |
 | 长期记忆 | 绑定主人后，在私聊中保存明确陈述，回复前按相关度和预算召回；记忆星图用于浏览记录。 |
-| 主动消息 | 引擎判断何时适合联系主人；实际发送及其管理页面由另装的主动消息插件提供。 |
 | 可视化与模拟 | 查看状态、情绪、成长和记忆星图；通过命令面板调整活动，用隔离模拟和沙箱试跑场景。 |
 
 **已有同类插件？** 安装前先决定同一段对话由哪个插件写记忆、哪个插件向回复注入状态，避免重复记录或两套状态同时影响回复。
 
 - **已有任何记忆插件在处理记忆**（自己写的、社区的都可以），希望继续由它管理：在本插件配置中关闭 `memory_enabled` 和 `chat_memory`，将 `memory_backend` 设为 `none`。作息、情绪和成长仍可单独使用。
 - **已有角色状态插件**，希望继续用它的状态提示：关闭 `state_inject_enabled`。若它已生成兼容的状态文件，可选 `source_mode=external`，将 `external_data_dir` 指向该实例的状态目录供面板读取。
-- **已有主动消息插件**：由它统一发送。如果也由它负责判断时机，可以关闭本插件的 `proactive_enabled`。
+- **已有主动消息插件**：本插件当前不会自动发送消息，也不会调用主动判定；不会和它抢着发。
 
 ![面板示例](https://raw.githubusercontent.com/Prime-Y01/AstrBot_plugin_companion/master/docs/demo_main.png)
 
@@ -63,19 +62,19 @@ AstrBot/data/plugin_data/astrbot_plugin_companion/
 
 ## 角色模板（v0.5 新增）
 
-在 **AstrBot 人格设置**中定义角色身份、背景和说话口吻。Companion 的六张表管理显示资料和生活规则，位于 `templates/persona/`。
+在 **AstrBot 人格设置**中定义角色身份、背景和说话口吻。Companion 的五张可编辑模板管理面板显示资料、作息、情绪、关系和爱好，位于 `templates/persona/`。
 
 | 表 | 管什么 |
 |---|---|
 | `example.json` | 名字、第三人称称呼、性别（**留空=不指定**）、说话风格 |
 | `emotion.json` | 有哪几种情绪、多久消、什么话触发、怎么哄 |
 | `relation.json` | 什么算承诺、到期没做怎么算、闹几轮、怎么和好 |
-| `body.json` | 体力曲线、可选周期模块（**默认关**）、生病、能不能拒绝 |
+| `body.json` | 每天的作息表（几点睡、几点吃、下午做什么）、体力曲线、可选周期模块（**默认关**）、生病 |
 | `proactive.json` | 除了判定开关/上限/安静时段，还管最低分与同话题窗口 |
 | `hobbies.json` | 手里几件事、每件事几步、被打断怎么接着算 |
 
-默认六张表随包发布，装上就能用。想改字段，用管理员账号在 AstrBot WebUI 打开本插件的「角色模板」页逐项修改；保存时自动校验、备份并立即生效。
-字段说明见 [docs/templates.md](docs/templates.md)；主动消息怎么接见 [docs/proactive.md](docs/proactive.md)。
+默认模板随包发布，装上就能用。想改字段，用管理员账号在 AstrBot WebUI 打开本插件的「角色模板」页逐项修改；保存时自动校验、备份并立即生效。
+字段说明见 [docs/templates.md](docs/templates.md)。`engine/proactive.py` 是给开发者的库接口，当前插件不会自动调用它。
 
 > 别人装同一个插件，改自己的表，长出来的是他自己的角色——**不是这一个**。
 
@@ -94,7 +93,6 @@ AstrBot/data/plugin_data/astrbot_plugin_companion/
 | `relation_enabled` | 不记承诺、不判失约、不进入别扭 |
 | `hobbies_enabled` | 不推进长期项目、不记连续天数 |
 | `growth_enabled` | 不再识别「第一次」里程碑，面板不显示成长卡 |
-| `proactive_enabled` | 引擎完全不做主动判定 |
 | `panel_enabled` | 不启动面板，`/面板` 提示已关闭 |
 | `memory_enabled` | 自动回忆整块关掉：不注入记忆段、不写入 |
 | `state_inject_enabled` | 回复前不再注入状态描述 |
@@ -104,12 +102,11 @@ AstrBot/data/plugin_data/astrbot_plugin_companion/
 
 ### 记忆（默认自带，可关）
 
-v0.7 起**记忆随包内置**，不用另装服务：
+记忆随包内置，不用另装服务；当前只实现内置 `core` 和关闭 `none`，没有 HTTP 记忆客户端。
 
 | `memory_backend` | 行为 |
 |---|---|
 | `core`（默认） | 用包内记忆核心：账号专属 SQLite，落在插件数据目录的 `memory/` 下，**不碰 AstrBot 记忆库** |
-| `http` | 接外部记忆服务（`memory_url`），给想外接的人 |
 | `none` | 完全关闭 |
 
 - 星图区分示例数据和已绑定账号的真实记忆。
@@ -520,10 +517,10 @@ Internal docs under docs/ must never be shipped in this package.
 |---|---|
 | **今日线**（想法 / 聊天 / 日记收成一条线） | **已开源**：`engine/thread.py`（24h 去重、最多 40 条、跨天清空） |
 | **主动判定**（四类由头 + 限频 + 安静时段） | **已开源**：`engine/proactive.py`；只判定、不发消息，发送由宿主接 |
-| 完整作息引擎（一天自动安排、到点睡/醒） | **未开源**。本包是轻量引擎，只做状态与面板 |
+| 按模板自动切换作息（到点起床、吃饭、画画、睡觉） | **已开源**：在「角色模板 → 作息与身体」改 `body.schedule` |
 | 模拟页「实验」：假时钟 + 隔离运行 + 6 个预设（daily/away3d/reunion/quarrel/sick/preperiod）+ 1/3/7 天 + 可选 seed | **v0.3 已开源** |
-| **情绪 / 身体 / 关系 / 爱好 模板化** | **v0.5 已开源**：`engine/emotion.py` `body.py` `relation.py` `hobbies.py`，六张表可调 |
-| **记忆接口** | 默认使用内置核心，可另接 HTTP 服务 |
+| **作息 / 情绪 / 关系 / 爱好模板化** | **已开源**：在 AstrBot「角色模板」页改五张实际生效的表（含 `body.schedule`） |
+| **记忆接口** | 默认使用内置核心；当前不提供 HTTP 客户端 |
 | 情绪三层（L1 短情绪 / L2 心情 / L3 关系） | **未开源**（后续版本） |
 | 成长里程碑 | 自带项目完成自动留档，聊天中的首次经历另记来源 |
 | 桌面小窗（Windows 悬浮窗） | **未开源**，需读本机数据 |

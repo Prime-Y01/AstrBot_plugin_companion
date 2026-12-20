@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 from datetime import datetime
 from pathlib import Path
@@ -16,6 +17,9 @@ from pathlib import Path
 from . import template as persona_templates
 
 MAX_BYTES = 256 * 1024
+# proactive.json ships for the library API only; the AstrBot plugin has no
+# candidate providers/outbound channel, so it is not offered as an editable knob.
+EDITABLE = tuple(name for name in persona_templates.FILES if name != "proactive")
 
 
 class InvalidTemplate(ValueError):
@@ -27,7 +31,7 @@ def _user_file(plugin_dir, name):
 
 
 def _safe_name(name):
-    if name not in persona_templates.FILES:
+    if name not in EDITABLE:
         raise InvalidTemplate("未知的模板")
     return name
 
@@ -54,8 +58,11 @@ def _check(name, value, default, path):
         for key, child in value.items():
             if key.startswith("_"):
                 continue
-            if key in default:
-                _check(name, child, default[key], f"{path}.{key}")
+            if key not in default:
+                if default:
+                    raise InvalidTemplate(f"{name}{path}.{key} 不是有效的配置项（可能拼错了）")
+                continue  # open maps such as effects keyed by the user's emotion names
+            _check(name, child, default[key], f"{path}.{key}")
     elif isinstance(default, list) and default and isinstance(value, list):
         for index, child in enumerate(value):
             if _kind(child) not in ("string", "object", "number", "bool"):
@@ -76,13 +83,32 @@ def validate(name, data):
     if len(encoded.encode("utf-8")) > MAX_BYTES:
         raise InvalidTemplate("模板太大（上限 256 KB）")
     _check(name, data, persona_templates.DEFAULTS[name], "")
+    if name == "body" and isinstance(data.get("schedule"), dict):
+        items = data["schedule"].get("items")
+        if not isinstance(items, list) or not items:
+            raise InvalidTemplate("body.schedule.items 至少要有一条作息")
+        seen = set()
+        for index, item in enumerate(items):
+            if not isinstance(item, dict):
+                raise InvalidTemplate(f"body.schedule.items[{index}] 应该是一条作息对象")
+            start = item.get("start")
+            if not isinstance(start, str) or not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", start):
+                raise InvalidTemplate(f"body.schedule.items[{index}].start 要写成 HH:MM（00:00–23:59）")
+            if start in seen:
+                raise InvalidTemplate(f"body.schedule.items 里有两个 {start}，每个开始时间只能出现一次")
+            seen.add(start)
+            aid = item.get("id")
+            if not isinstance(aid, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]{0,31}", aid):
+                raise InvalidTemplate(f"body.schedule.items[{index}].id 只能用英文字母、数字、下划线或连字符")
+            if not isinstance(item.get("label"), str) or not item["label"].strip():
+                raise InvalidTemplate(f"body.schedule.items[{index}].label 不能为空")
 
 
 def snapshot(plugin_dir, pkg_dir):
     """Return the effective editable content of every table and its source."""
     files = {}
     warnings = []
-    for name in persona_templates.FILES:
+    for name in EDITABLE:
         user = _user_file(plugin_dir, name)
         packaged = Path(pkg_dir) / f"{name}.json"
         source = user if user.is_file() else packaged
@@ -104,7 +130,7 @@ def snapshot(plugin_dir, pkg_dir):
 def _candidate(plugin_dir, pkg_dir, edits, reset):
     """Build the six proposed files from the current state plus the edits."""
     out = {}
-    for name in persona_templates.FILES:
+    for name in EDITABLE:
         user = _user_file(plugin_dir, name)
         packaged = Path(pkg_dir) / f"{name}.json"
         if name in reset:
@@ -163,7 +189,7 @@ def apply(plugin_dir, pkg_dir, edits=None, reset=None):
 
     user_dir = Path(plugin_dir) / "persona"
     backup = ""
-    existing = [user_dir / f"{name}.json" for name in persona_templates.FILES]
+    existing = [user_dir / f"{name}.json" for name in EDITABLE]
     existing = [path for path in existing if path.is_file()]
     if existing:
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")

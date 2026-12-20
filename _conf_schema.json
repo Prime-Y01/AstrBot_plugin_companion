@@ -34,12 +34,6 @@
     "type": "bool",
     "default": true
   },
-  "proactive_enabled": {
-    "description": "主动消息模块（只判定不发送）",
-    "hint": "关掉后引擎不做任何主动判定；默认开，可单独关闭。",
-    "type": "bool",
-    "default": true
-  },
   "panel_enabled": {
     "description": "状态面板（本地 HTTP 页）",
     "hint": "关掉后不启动面板、/面板 命令不可用；默认开，可单独关闭。",
@@ -47,25 +41,14 @@
     "default": true
   },
   "memory_backend": {
-    "description": "记忆后端：core = 包内自带（默认），http = 外部服务，none = 关闭",
-    "hint": "core 会在 plugin_data 下建自己的 memory.db，不碰 AstrBot 记忆库；没装 faiss 时自动降级为关键词检索。",
+    "description": "内置记忆后端：core 开启；none 关闭",
+    "hint": "当前插件只实现内置 core，不提供 HTTP 记忆客户端。",
     "type": "string",
     "default": "core",
     "options": [
       "core",
-      "http",
       "none"
     ]
-  },
-  "memory_url": {
-    "description": "记忆服务地址（如 http://127.0.0.1:8790）",
-    "type": "string",
-    "default": ""
-  },
-  "memory_timeout": {
-    "description": "记忆服务超时（秒）",
-    "type": "int",
-    "default": 3
   },
   "demo_mode": {
     "description": "首次启动写入示例数据（关掉则从空白状态开始）",
@@ -162,14 +145,9 @@
     "default": true
   },
   "chat_memory": {
-    "description": "把主人消息写进记忆导出（本地；可用上镜模式遮）",
+    "description": "回复后从主人私聊提取并保存明确陈述（关掉只停写入，回忆仍可用）",
     "type": "bool",
     "default": true
-  },
-  "chat_memory_interval": {
-    "description": "两条聊天记忆的最小间隔（秒）",
-    "type": "int",
-    "default": 120
   },
   "chat_growth": {
     "description": "记录聊天中明确完成的首次经历。角色自身的项目完成由爱好模块记录。",

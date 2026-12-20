@@ -109,7 +109,7 @@ class BindingTests(unittest.TestCase):
             (('a', 'b'), True, 'core', False, True, 'multiple', 'none'),
             (('a',), False, 'core', False, True, 'disabled', 'none'),
             ((), True, 'core', False, True, 'unbound', 'demo'),
-            (('a',), True, 'http', False, False, 'external', 'external'),
+            (('a',), True, 'http', False, False, 'unavailable', 'none'),
         ):
             binding = describe(ids, enabled, backend, external, demo)
             with patch.object(server, 'MEMORY_BINDING', binding), patch.object(server, 'EXTERNAL_EXPORT', False):

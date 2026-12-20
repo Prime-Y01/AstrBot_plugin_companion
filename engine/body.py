@@ -192,7 +192,13 @@ def advance(store: Store, now=None, templates=None, activity_id="") -> dict:
             energy += _num(conf.get("nap_recover"), 0.2)
 
     cycle = _cycle_view(data, now, spec)
-    energy -= cycle["penalty"]
+    # The cycle penalty is a once-per-active-day energy hit, not a fee on every heartbeat.
+    day_key = datetime.fromtimestamp(now).date().isoformat()
+    if cycle["enabled"] and cycle["penalty"] and data.get("cycle_penalty_day") != day_key:
+        energy -= cycle["penalty"]
+        data["cycle_penalty_day"] = day_key
+    elif not cycle["enabled"]:
+        data.pop("cycle_penalty_day", None)
 
     pain = cycle["pain"]
     if _active_sickness(data, now):
