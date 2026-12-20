@@ -124,19 +124,17 @@ Disable: simply do not call it, pass `enabled=False`, or write
 
 ## Persona templates (v0.5)
 
-Set identity, backstory and voice in AstrBot’s persona settings. Six JSON files under `templates/persona/` configure Companion’s display and daily-life mechanics.
+Set identity, backstory and voice in AstrBot’s persona settings. Five editable JSON tables under `templates/persona/` configure Companion’s display and daily-life mechanics.
 
 | File | Controls |
 |---|---|
-| `example.json` | name, third-person pronoun, gender (**empty = unspecified**), speaking style |
+| `example.json` | display name and third-person pronoun |
 | `emotion.json` | which feelings exist, how fast they fade, triggers, how to soothe |
 | `relation.json` | what counts as a promise, what a broken one costs, sulk rounds, making up |
 | `body.json` | the daily timetable (when to sleep, eat and what to do), energy curve, optional cycle module (**off by default**), sickness |
-| `proactive.json` | switch, daily cap, quiet hours, minimum score, same-topic window |
-| `hobbies.json` | long-running projects, steps, resuming after interruption |
+| `hobbies.json` | long-running projects: activity kind, name, steps and minutes per step |
 
-The default tables ship with the plugin. Edit the five effective tables field by field in the administrator-only Templates page in AstrBot (including the daily timetable in `body.schedule`); saving validates, backs up and hot-reloads them. A manual copy under `plugin_data/astrbot_plugin_companion/persona/` also takes priority over the packaged defaults. Field reference: [docs/templates.md](docs/templates.md);
-wiring proactive sending: [docs/proactive.md](docs/proactive.md).
+The default tables ship with the plugin. Edit the five effective tables field by field in the administrator-only Templates page in AstrBot (including the daily timetable in `body.schedule`); saving validates, backs up and hot-reloads them. A manual copy under `plugin_data/astrbot_plugin_companion/persona/` also takes priority over the packaged defaults. Field reference: [docs/templates.md](docs/templates.md). `engine/proactive.py` is a developer library API only; this plugin does not invoke it.
 
 ## Pick your modules (v0.6)
 

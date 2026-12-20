@@ -69,6 +69,70 @@ const TAB_HINTS = {
   body: "每天的作息表（几点做什么）、体力怎么消耗恢复、可选周期模块（默认关）和生病。schedule.items 从早到晚排列，每一项做到下一项的开始时间。",
   hobbies: "长期项目列表：每个项目由什么活动推进、分几步、每步累计多久。完成后自动记入成长。"
 };
+const FIELD_HELP = {
+  "name": "角色在面板和状态消息里显示的名字。AstrBot 配置里的 persona_name 填了会覆盖这里。",
+  "pronoun": "面板叙述角色时用的第三人称，填 TA、她、他都行；不影响数值。",
+  "emotions": "情绪列表：每一项是一种情绪。点「+ 添加一条」会复制上一条，记得把 name 改成新的、别重复。",
+  "triggers": "触发规则列表：他说的话命中 match 里的关键词时，就按 effects 改变情绪。点「+ 添加一条」复制上一条，记得改 id 和关键词。",
+  "soothe": "哄她的方式：他说的话命中 match 里的关键词时，就按 effects 把情绪压下去。",
+  "cooldown": "同一条触发在短时间内反复出现时的防刷设置。",
+  "promise": "怎么从他说的话里记下承诺，以及同时最多记几条。",
+  "broken": "承诺到期没兑现时，心情和情绪各扣多少。",
+  "sulk": "闹别扭的轮数上限。",
+  "makeup": "哪些话算道歉或补偿，能让她不再别扭。",
+  "schedule": "每天的作息表：按开始时间从早到晚排列，每段做到下一段的开始时间；最后一段接到次日第一段。保存后下一次心跳生效，已经开始的旧活动也会对齐新表。",
+  "schedule.items": "一段作息一条：start 是开始时间，id 是活动标识，label 是显示名。开始时间不要重复，至少保留一条。",
+  "energy": "体力怎样随时间消耗和恢复。数值都是 0～1，改完下一次心跳开始生效。",
+  "cycle": "可选的周期状态（例如经期或低电量周）。默认关闭；打开后每个活跃日会按曲线和扣减影响身体。",
+  "sick": "生病如何被触发、持续多久、有什么表现。",
+  "projects": "长期爱好项目列表：每个项目按活动累计时间、逐级推进，完成后自动写入成长记录。点「+ 添加一条」复制上一条，记得改 id 和名字。",
+  "half_life_min": "半衰期（分钟）：强度降到一半要多久。",
+  "decay_to_baseline": "开启：情绪会随时间慢慢回落到各自的 baseline。关闭：保持当前强度不衰减。",
+  "emotions[].name": "情绪名，也是 triggers 和 effects 里要引用的键；不要重复。",
+  "emotions[].baseline": "没有刺激时这种情绪的基线强度，0～1。",
+  "emotions[].half_life_min": "这一种情绪的半衰期，单位分钟；填得越小消得越快。",
+  "triggers[].id": "这条触发的唯一标识，用于冷却去重；不是给用户看的名字，不同条目别重复。",
+  "triggers[].match": "触发关键词，一行一个；他消息里出现任意一个就算命中。",
+  "triggers[].effects": "命中后各情绪的变化量，键要和情绪名一致；例如 joy（开心）填 0.25 就是开心 +0.25，0～1。",
+  "soothe.match": "安抚关键词，一行一个；命中后施加下面的安抚效果。",
+  "soothe.effects": "安抚对各情绪的变化量，键要和情绪名一致；填负数就是往下压。",
+  "cooldown.same_trigger_min": "同一条触发在多少分钟内再次出现要打折。",
+  "cooldown.factor": "冷却期内的效果倍率，0～1：0=完全不再叠加，1=不打折。",
+  "promise.match": "哪些说法算她许下承诺，一行一个关键词；消息匹配到就记一条承诺。",
+  "promise.default_hours": "承诺没有写明时间时，默认多少小时后到期；到期末兑现算失约。",
+  "promise.max_open": "最多同时记住多少条未到期的承诺，超过后新的不再记。",
+  "broken.mood_delta": "承诺失约时心情的变化量，负数表示变差，例如 -0.08。",
+  "broken.emotion": "失约时各情绪的变化量，键要和情绪名一致，例如 wronged（委屈）0.25。",
+  "sulk.max_rounds": "闹别扭时对方开口几轮后必须下台阶，到轮数自动结束别扭。",
+  "makeup.match": "哪些话算道歉或补偿，一行一个关键词；命中后结束别扭。",
+  "schedule.items[].start": "这一段从几点开始，格式 HH:MM（24 小时制）。每一段一直持续到下一段的开始时间；最后一段接到次日第一段。",
+  "schedule.items[].id": "活动标识：sleep 睡觉、nap 午睡、eat 吃饭、out 出门、study 看书、draw 画画、watch 看番、game 打游戏、idle 发呆；其他词也能用，但不推进爱好。",
+  "schedule.items[].label": "这个时段显示在面板上的中文名字，可以自由起名。",
+  "energy.start": "第一次启用时的体力，0～1。",
+  "energy.decay_per_hour": "醒着时每过一小时消耗多少体力（0～1）。",
+  "energy.sleep_recover_per_hour": "睡着（sleep 或 nap）时每小时恢复多少体力。",
+  "energy.nap_recover": "每次进入午睡（nap）时一次性恢复的体力，0～1。",
+  "energy.meal_recover": "每次进入吃饭（eat）时一次性恢复的体力，0～1。",
+  "cycle.enabled": "是否启用周期状态（默认关）。开启后每个周期会按下面的设置影响身体。",
+  "cycle.length_days": "一个周期总共多少天；到天数后重新从第 1 天算。",
+  "cycle.active_days": "每个周期从第 1 天起有多少个活跃日；只有活跃日会扣体力。",
+  "cycle.intensity_curve": "活跃日每天的影响程度，一行一个数字（0～1）；第几天取第几个，不够取最后一个。",
+  "cycle.energy_penalty": "每个活跃日第一次心跳时对体力的扣减量，当天只扣一次，例如 0.15。",
+  "sick.trigger": "生病触发词，一行一个；他说的话里出现这些词时可能触发生病。",
+  "sick.probability": "每次触发时真的生病的概率，0～1，例如 0.15。",
+  "sick.duration_hours": "生病持续多少小时，写成两个数：[最短, 最长]，实际在两者之间随机。",
+  "sick.pain_extra": "生病时额外的不适值（0～1），会显示在状态面板里；不影响措辞。",
+  "sick.energy_cap": "生病期间体力最高不超过多少，0～1。",
+  "projects[].id": "项目的唯一标识，也是进度存档的键；开始推进后别改它，否则会从零开始。",
+  "projects[].kind": "哪种活动推进它：watch=看番、draw=画画、game=打游戏、read=看书（schedule 里的 study 或 read 都可以）。",
+  "projects[].name": "项目名字，完成时成长记录里会写「完成了《名字》」。",
+  "projects[].steps": "步骤列表，一行一步；行数决定总共要完成几步（目前不显示每步文字）。",
+  "projects[].minutes_per_step": "每一步需要对应活动累计多少分钟；做别的活动暂停计时，已经攒的进度保留。"
+};
+function helpPath(path) {
+  return path.slice(1).reduce((out, part) =>
+    typeof part === "number" ? out + "[]" : (out ? out + "." + part : String(part)), "");
+}
 let files = {};
 let working = {};
 let dirty = new Set();
@@ -157,6 +221,12 @@ function arrayEditor(arr, update, path) {
 function field(key, value, holder, path) {
   const wrap = el("div", { class: "field" });
   wrap.append(el("label", {}, key));
+  const hp = helpPath(path);
+  let helpText = FIELD_HELP[hp];
+  if (!helpText && /^(triggers\[\]\.effects|soothe\.effects|broken\.emotion)\./.test(hp)) {
+    helpText = "这里填一个情绪名（必须是上面 emotions 里已有的 name）对应的变化量，正数增强、负数减弱，范围约 0～1。";
+  }
+  if (helpText) wrap.append(el("div", { class: "hint" }, helpText));
   const update = v => { holder[key] = v; };
   if (value !== null && typeof value === "object" && !Array.isArray(value)) {
     wrap.className = "field";
@@ -177,7 +247,7 @@ function field(key, value, holder, path) {
       }
     }
     if (value.length === 0 || value.every(x => x && typeof x === "object" && !Array.isArray(x))) {
-      wrap.append(arrayEditor(value, v => { holder[key] = v; }, path.concat(key)));
+      wrap.append(arrayEditor(value, v => { holder[key] = v; }, path));
       return wrap;
     }
     wrap.append(jsonEditor(value, update));

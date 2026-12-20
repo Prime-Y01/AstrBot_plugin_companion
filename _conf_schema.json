@@ -2,7 +2,8 @@
   "enabled": {
     "description": "启用面板与心跳",
     "type": "bool",
-    "default": true
+    "default": true,
+    "hint": "总开关：关闭后不启动面板和心跳、不注入状态、不处理聊天更新或自动记忆；管理员仍可打开角色模板页。修改后需重载插件。"
   },
   "emotion_enabled": {
     "description": "情绪模块（情绪衰减/触发/哄）",
@@ -12,7 +13,7 @@
   },
   "body_enabled": {
     "description": "身体模块（体力/周期/生病）",
-    "hint": "关掉后体力不再变化、面板不显示体力细节；默认开，可单独关闭。",
+    "hint": "关掉后体力不再消耗或恢复，周期和生病也不运行；默认开，可单独关闭。",
     "type": "bool",
     "default": true
   },
@@ -24,19 +25,19 @@
   },
   "hobbies_enabled": {
     "description": "爱好模块（长期项目推进）",
-    "hint": "关掉后不推进项目、不记连续天数；默认开，可单独关闭。",
+    "hint": "关掉后不累计爱好项目、不生成项目完成里程碑；默认开，可单独关闭。",
     "type": "bool",
     "default": true
   },
   "growth_enabled": {
     "description": "成长模块（第一次里程碑）",
-    "hint": "关掉后不再识别新的第一次；默认开，可单独关闭。",
+    "hint": "关掉后不记录成长里程碑（包括聊天首次经历和爱好完成）；默认开，可单独关闭。",
     "type": "bool",
     "default": true
   },
   "panel_enabled": {
     "description": "状态面板（本地 HTTP 页）",
-    "hint": "关掉后不启动面板、/面板 命令不可用；默认开，可单独关闭。",
+    "hint": "关掉后不启动独立本地面板，/面板 提示已关闭；AstrBot 插件页里的记忆星图和角色模板不受影响。",
     "type": "bool",
     "default": true
   },
@@ -59,7 +60,8 @@
   "port": {
     "description": "面板端口（只监听 127.0.0.1；开源默认 8766）",
     "type": "int",
-    "default": 8766
+    "default": 8766,
+    "hint": "面板只监听本机 127.0.0.1。端口被占用会自动尝试后面的端口，实际地址看日志或发送 /面板。"
   },
   "persona_name": {
     "description": "角色的名字（面板标题与状态里显示）",
@@ -76,17 +78,20 @@
   "owner_name": {
     "description": "面板上主人的称呼",
     "type": "string",
-    "default": "你"
+    "default": "你",
+    "hint": "只影响面板上对主人的显示称呼，不决定角色聊天时叫你什么。"
   },
   "title": {
     "description": "面板标题",
     "type": "string",
-    "default": "予其真实"
+    "default": "予其真实",
+    "hint": "只影响面板顶部显示的标题。"
   },
   "heartbeat_seconds": {
     "description": "心跳间隔（秒）：推进作息、消费面板命令",
     "type": "int",
-    "default": 60
+    "default": 60,
+    "hint": "默认 60 秒，最小 10 秒。作息、体力恢复和爱好推进都依赖心跳；修改后需重载插件。"
   },
   "data_dir": {
     "description": "状态目录；留空用 plugin_data，也可用环境变量 COMPANION_DATA_DIR",
@@ -97,11 +102,12 @@
   "runtime_dir": {
     "description": "缓存/日志/配置目录；留空用 plugin_data，也可用环境变量 COMPANION_RUNTIME_DIR",
     "type": "string",
-    "default": ""
+    "default": "",
+    "hint": "放面板配置、你自定义的 persona 模板和模板备份；留空=插件数据目录。一般不用改；改目录后要把旧的 persona 文件夹迁过去。"
   },
   "source_mode": {
     "description": "plugin=插件自带引擎（B）；external=读外部状态目录（A，只读）",
-    "hint": "external 模式不启动插件心跳、不写状态，只写命令队列；适合接你已有的 bot。",
+    "hint": "plugin=使用本插件的作息/心情/记忆；external=只读取你已有 bot 的状态目录，不启动心跳、不做状态注入或记忆写入。",
     "type": "string",
     "default": "plugin"
   },
@@ -132,43 +138,50 @@
   "chat_events": {
     "description": "接 AstrBot 消息事件：主人消息更新状态/心情",
     "type": "bool",
-    "default": true
+    "default": true,
+    "hint": "开启后主人消息会更新心情、情绪、关系等状态。关闭只停这类更新；心跳仍会推进作息，自动记忆也不受影响。"
   },
   "chat_owner_only": {
     "description": "只处理主人消息",
     "type": "bool",
-    "default": true
+    "default": true,
+    "hint": "开启时只处理主人的消息；关闭后其他人私聊也会改变角色状态，一般保持开启。"
   },
   "chat_private_only": {
     "description": "只处理私聊，不碰群聊",
     "type": "bool",
-    "default": true
+    "default": true,
+    "hint": "开启时不处理群聊中的消息，建议保持开启。"
   },
   "chat_memory": {
     "description": "回复后从主人私聊提取并保存明确陈述（关掉只停写入，回忆仍可用）",
     "type": "bool",
-    "default": true
+    "default": true,
+    "hint": "只控制回复后的记忆写入，不影响回复前的召回；内置自动记忆关闭或未绑定时此开关无效。"
   },
   "chat_growth": {
     "description": "记录聊天中明确完成的首次经历。角色自身的项目完成由爱好模块记录。",
     "type": "bool",
-    "default": true
+    "default": true,
+    "hint": "只控制聊天中明确完成的首次经历；关闭不影响爱好项目完成时自动生成的成长记录。"
   },
   "memory_enabled": {
     "description": "自动回忆（默认开启，可单关）",
-    "hint": "开启后回复前会按预算注入相关记忆，回复后从主人私聊记一条陈述；群聊和非主人一律不写。",
+    "hint": "内置自动记忆总开关：开启才按绑定账号召回和写入；关闭则完全不读写。未绑定或绑定多个账号时也会暂停。",
     "type": "bool",
     "default": true
   },
   "sim_enabled": {
     "description": "显示隔离模拟页（插件自带 sim/sim_her.py，只跑示例数据；默认开启）",
     "type": "bool",
-    "default": true
+    "default": true,
+    "hint": "关闭只是隐藏 AstrBot 的隔离模拟页，不影响运行；模拟只使用示例数据。"
   },
   "memory_dir": {
     "description": "记忆库目录（留空 = plugin_data/memory）",
     "type": "string",
-    "default": ""
+    "default": "",
+    "hint": "留空使用插件数据目录下的 memory。里面按账号分开存放；想保留已有记忆请勿改动，必须先停插件并迁移原目录。"
   },
   "state_inject_enabled": {
     "description": "回复前注入角色当前状态（活动/体力/心情/情绪/关系）",
@@ -202,7 +215,7 @@
   },
   "memory_embedding_url": {
     "description": "嵌入服务地址（可选，如 http://127.0.0.1:8790/v1/embeddings）",
-    "hint": "留空 + 有缓存文件 = 只用本地缓存，不联网；都不填则语义静默关闭，只用词面召回。",
+    "hint": "可选的向量化服务地址；留空但填了缓存文件则只用缓存、不联网；都不填则只用关键词召回。",
     "type": "string",
     "default": ""
   },

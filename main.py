@@ -460,7 +460,7 @@ class CompanionPlugin(Star):
                 hint = inject.state_hint(self.store, self.modules)
                 if hint:
                     inject.apply(req, hint)
-            if self.modules.get("intimacy", False):
+            if self.modules.get("intimacy", False) and not self.external:
                 is_owner = self._is_owner(event)
                 is_private = bool(event.is_private_chat())
                 text_now = event.get_message_str()

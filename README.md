@@ -66,12 +66,11 @@ AstrBot/data/plugin_data/astrbot_plugin_companion/
 
 | 表 | 管什么 |
 |---|---|
-| `example.json` | 名字、第三人称称呼、性别（**留空=不指定**）、说话风格 |
+| `example.json` | 面板显示的名字、叙述用的第三人称称呼 |
 | `emotion.json` | 有哪几种情绪、多久消、什么话触发、怎么哄 |
 | `relation.json` | 什么算承诺、到期没做怎么算、闹几轮、怎么和好 |
 | `body.json` | 每天的作息表（几点睡、几点吃、下午做什么）、体力曲线、可选周期模块（**默认关**）、生病 |
-| `proactive.json` | 除了判定开关/上限/安静时段，还管最低分与同话题窗口 |
-| `hobbies.json` | 手里几件事、每件事几步、被打断怎么接着算 |
+| `hobbies.json` | 长期项目的活动类型、名字、步骤与每步累计时长 |
 
 默认模板随包发布，装上就能用。想改字段，用管理员账号在 AstrBot WebUI 打开本插件的「角色模板」页逐项修改；保存时自动校验、备份并立即生效。
 字段说明见 [docs/templates.md](docs/templates.md)。`engine/proactive.py` 是给开发者的库接口，当前插件不会自动调用它。
@@ -91,7 +90,7 @@ AstrBot/data/plugin_data/astrbot_plugin_companion/
 | `emotion_enabled` | 不算情绪、不衰减，面板不显示情绪卡 |
 | `body_enabled` | 体力不再变化、不算周期和生病 |
 | `relation_enabled` | 不记承诺、不判失约、不进入别扭 |
-| `hobbies_enabled` | 不推进长期项目、不记连续天数 |
+| `hobbies_enabled` | 不推进长期项目、不生成项目完成里程碑 |
 | `growth_enabled` | 不再识别「第一次」里程碑，面板不显示成长卡 |
 | `panel_enabled` | 不启动面板，`/面板` 提示已关闭 |
 | `memory_enabled` | 自动回忆整块关掉：不注入记忆段、不写入 |
@@ -195,14 +194,13 @@ AstrBot/data/plugin_data/astrbot_plugin_companion/
 | `runtime_dir` | `""` | 缓存/日志/配置目录；留空用 plugin_data，或 `COMPANION_RUNTIME_DIR` |
 | `source_mode` | `plugin` | `plugin` = 插件自带引擎（B）；`external` = 读外部状态目录（A） |
 | `external_data_dir` | `""` | external 模式的状态目录；或环境变量 `COMPANION_EXTERNAL_DATA_DIR` |
-| `owner_ids` | `""` | 主人 ID，逗号分隔；留空用管理员判断 |
+| `owner_ids` | `""` | 内置记忆绑定的主人平台账号 ID；只填一个，留空或多个会暂停内置记忆 |
 | `chat_events` | `true` | 接 AstrBot 消息事件，主人消息更新状态 |
 | `chat_owner_only` | `true` | 只处理主人消息 |
 | `chat_private_only` | `true` | 只处理私聊 |
-| `chat_memory` | `true` | 主人消息写进记忆导出（本地） |
-| `chat_memory_interval` | `120` | 两条聊天记忆的最小间隔（秒） |
+| `chat_memory` | `true` | 回复后从主人私聊提取并保存明确陈述（关掉只停写入） |
 | `chat_growth` | `true` | 聊天明确描述已完成的首次经历时记录 |
-| `memory_enabled` | `true` | 显示记忆页 |
+| `memory_enabled` | `true` | 内置记忆总开关（相关时召回 + 回复后写入） |
 | `sim_enabled` | `true` | 模拟页；插件已自带 `sim/sim_her.py`，只跑示例数据 |
 
 ### 模拟页（自检 / 实验）
@@ -389,7 +387,7 @@ exports/memory_export.json
 - 心情按关键词轻微变化；
 - `her_life.json` 加一条「和你说了一会儿话」；
 - `emotion/shadow.jsonl` 加一个对话事件；
-- 每 `chat_memory_interval` 秒最多写一条 v3 记忆（`你说：…`，截断 160 字）；
+- 由内置记忆模块从主人私聊里提取明确陈述并保存；
 - 明确提到角色或双方共同完成的首次经历可记为聊天里程碑。
 
 不调用 LLM、不读群聊、不直连其他插件的记忆库。记忆文本只存在自己的 `plugin_data`；面板上镜模式会遮。
