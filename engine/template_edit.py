@@ -99,8 +99,8 @@ def validate(name, data):
                 raise InvalidTemplate(f"body.schedule.items 里有两个 {start}，每个开始时间只能出现一次")
             seen.add(start)
             aid = item.get("id")
-            if not isinstance(aid, str) or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]{0,31}", aid):
-                raise InvalidTemplate(f"body.schedule.items[{index}].id 只能用英文字母、数字、下划线或连字符")
+            if not isinstance(aid, str) or not re.fullmatch(r"[\w-]{1,32}", aid):
+                raise InvalidTemplate(f"body.schedule.items[{index}].id 只能用中文、字母、数字、下划线或连字符（不能有空格）")
             if not isinstance(item.get("label"), str) or not item["label"].strip():
                 raise InvalidTemplate(f"body.schedule.items[{index}].label 不能为空")
             unknown = {key for key in item if not key.startswith("_")} - {
@@ -124,6 +124,9 @@ def validate(name, data):
             for field in ("id", "activity_id", "name"):
                 if not isinstance(project.get(field), str) or not project[field].strip():
                     raise InvalidTemplate(f"hobbies.projects[{index}].{field} 不能为空")
+            for field in ("id", "activity_id"):
+                if not re.fullmatch(r"[\w-]{1,32}", project[field]):
+                    raise InvalidTemplate(f"hobbies.projects[{index}].{field} 只能用中文、字母、数字、下划线或连字符（不能有空格）")
             steps = project.get("steps")
             if not isinstance(steps, list) or not steps or any(not isinstance(step, str) or not step.strip() for step in steps):
                 raise InvalidTemplate(f"hobbies.projects[{index}].steps 至少要有一行非空步骤")

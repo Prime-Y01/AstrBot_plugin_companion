@@ -54,7 +54,7 @@
 字段含义：
 
 - `start`：开始时间，24 小时制 `HH:MM`。它从 `start` 一直做到下一项的 `start`；最后一项接到次日第一项。不用填结束时间。
-- `id`：活动标识，任意英文字母/数字/下划线都行，没有内置语义。爱好项目用 `activity_id` 写同一个 id 就会在这个活动累计进度，包括“充电”“巡检”这种自定义活动。
+- `id`：活动编号，中文、字母、数字、下划线都行（不要空格），例如「充电」「巡检」。没有内置语义。爱好项目用 `activity_id` 写同一个 id 就会在这个活动累计进度，包括“充电”“巡检”这种自定义活动。
 - `label`：显示名，任何语言、任何称呼都行。
 - `location`：所在场景/房间名，直接显示在状态面板；`away=false` 表示在“家”里的这个房间，`away=true` 表示外出，地点显示为 `location`。
 - `energy_per_hour`：在这个时段每小时体力变化；正数恢复、负数消耗、0 不变。只有开启身体模块时才计算。
@@ -66,7 +66,7 @@
 默认 `enabled: false`。要用就把 `enabled` 打开；`intensity_curve` 第几天取第几个数，超出长度取最后一个。`energy_penalty` 在每个活跃日开始时扣一次。它是通用模块——叫什么、代表什么，由使用者定义；完全不用身体模块时可以整块忽略。
 
 **情绪与关系里的列表**
-`emotions` 的 `name` 就是情绪标识，触发器和 `effects` 里的键要和它对上；`triggers` 每条要有 `id`、`match` 关键词和 `effects`；`hobbies.projects` 的每个项目都要有 `id`、`activity_id`（对应作息表里某项的 `id`）、`name`、`steps`、`minutes_per_step`。通过页面添加条目时会复制上一条作为模板，记得改掉重复的名字/关键词。
+`emotions` 的 `name` 就是情绪标识，触发器和 `effects` 里的键要和它对上；`triggers` 每条要有 `id`、`match` 关键词和 `effects`；`hobbies.projects` 的每个项目都要有 `id`、`activity_id`（对应作息表里某项的 `id`，中文编号也可以直接对上）、`name`、`steps`、`minutes_per_step`。通过页面添加条目时会复制上一条作为模板，记得改掉重复的名字/关键词。
 
 ## 坏了怎么办
 

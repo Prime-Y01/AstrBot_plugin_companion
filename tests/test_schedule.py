@@ -148,6 +148,29 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual("巡检路线", now_file["place"]["name"])
         self.assertEqual("outdoor", now_file["place"]["kind"])
 
+    def test_chinese_activity_and_hobby_ids_work_end_to_end(self):
+        tpl = self.custom()
+        tpl["body"]["schedule"]["items"][1].update(id="组装模型", label="模型时间")
+        tpl["hobbies"]["projects"] = [{
+            "id": "我的模型", "activity_id": "组装模型", "name": "拼好一台模型",
+            "steps": ["动手"], "minutes_per_step": 10,
+        }]
+        tick_mod.tick(self.store, now=at(8, 30), templates=tpl)
+        tick_mod.tick(self.store, now=at(8, 41), templates=tpl)
+        hobby = json.loads((Path(self.tmp.name) / "hobbies.json").read_text(encoding="utf-8"))
+        self.assertEqual(1, hobby["projects"]["我的模型"]["step"])
+        pkg = Path(__file__).resolve().parents[1] / "templates" / "persona"
+        plugin_dir = Path(self.tmp.name) / "plugin"
+        snap = template_edit.snapshot(plugin_dir, pkg)
+        body = snap["files"]["body"]["data"]
+        body["schedule"]["items"] = tpl["body"]["schedule"]["items"]
+        project = tpl["hobbies"]["projects"][0]
+        template_edit.apply(plugin_dir, pkg, edits={"body": body})
+        hobbies = snap["files"]["hobbies"]["data"]
+        hobbies["projects"].append(project)
+        result = template_edit.apply(plugin_dir, pkg, edits={"hobbies": hobbies})
+        self.assertIn("hobbies", result["saved"])
+
 
 if __name__ == "__main__":
     unittest.main()
