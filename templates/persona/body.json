@@ -1,7 +1,13 @@
 {
-  "_note": "作息与身体：作息表定义角色一天里有哪些状态和活动（完全自定义，不假设是人类）。下面的体力、能量提示措辞、周期、生病是可选模块，不用可以关闭 body_enabled。",
+  "_note": "作息、地点与身体：作息表定义角色一天里有哪些状态和活动（完全自定义，不假设是人类，可整表关闭）。下面的体力、周期、生病是可选模块，不用可以关闭 body_enabled。",
+  "world": {
+    "_note": "自定义地点名称。home_name 是 away=false 时默认的大地点名（家、基地、工作室都可以）；district 是地点所属区域/街区，可留空。每条日程还可用 map_place 覆盖更大的地点名。",
+    "home_name": "家",
+    "district": ""
+  },
   "schedule": {
-    "_note": "每个时段自己定义全部内容：start 开始时间（HH:MM，做到下一项开始，最后一项接次日第一项）；id 活动编号（中文、字母、数字、下划线都行，不要空格；爱好项目用 activity_id 填同一个编号）；label 显示的活动中文名；location 所在场景名；away 是否外出（开=地点显示为 outdoors，关=在“家”里对应房间）；energy_per_hour 在这个时段每小时增加多少体力（负数消耗、正数恢复、0 不变）；energy_on_enter 每次进入这个时段时一次性增加的体力（可写 0）。内置默认只是人类作息的一个例子，请按你的角色随意改。",
+    "enabled": true,
+    "_note": "自动日程开关 enabled：true=按表自动切换；false=关闭日程，不再自动换活动（保留体力等独立模块）。每个时段自己定义：start 开始时间（HH:MM，做到下一项开始，最后一项接次日第一项）；id 活动编号（中文、字母、数字、下划线都行，不要空格；爱好项目用 activity_id 填同一个编号）；label 显示的活动名；location 这个时段所在的房间/详细场景；map_place 可选，更大的地点或区域名（如基地、学校、商圈；留空时室内用 world.home_name、外出用 location）；away 是否外出（true=外出地点，false=在默认大地点里）；energy_per_hour 在这个时段每小时增加多少体力（负数消耗、正数恢复、0 不变）；energy_on_enter 每次进入时一次性增加的体力。内置默认只是人类作息的一个例子，可按你的角色随意改。",
     "items": [
       {
         "start": "07:00",
@@ -10,7 +16,8 @@
         "location": "餐厅",
         "away": false,
         "energy_per_hour": -0.06,
-        "energy_on_enter": 0.15
+        "energy_on_enter": 0.15,
+        "map_place": ""
       },
       {
         "start": "07:40",
@@ -19,7 +26,8 @@
         "location": "书房",
         "away": false,
         "energy_per_hour": -0.06,
-        "energy_on_enter": 0
+        "energy_on_enter": 0,
+        "map_place": ""
       },
       {
         "start": "12:00",
@@ -28,7 +36,8 @@
         "location": "餐厅",
         "away": false,
         "energy_per_hour": -0.06,
-        "energy_on_enter": 0.15
+        "energy_on_enter": 0.15,
+        "map_place": ""
       },
       {
         "start": "12:40",
@@ -37,7 +46,8 @@
         "location": "卧室",
         "away": false,
         "energy_per_hour": 0.12,
-        "energy_on_enter": 0.2
+        "energy_on_enter": 0.2,
+        "map_place": ""
       },
       {
         "start": "13:40",
@@ -46,7 +56,8 @@
         "location": "客厅",
         "away": false,
         "energy_per_hour": -0.06,
-        "energy_on_enter": 0
+        "energy_on_enter": 0,
+        "map_place": ""
       },
       {
         "start": "18:00",
@@ -55,7 +66,8 @@
         "location": "餐厅",
         "away": false,
         "energy_per_hour": -0.06,
-        "energy_on_enter": 0.15
+        "energy_on_enter": 0.15,
+        "map_place": ""
       },
       {
         "start": "18:40",
@@ -64,7 +76,8 @@
         "location": "外面",
         "away": true,
         "energy_per_hour": -0.06,
-        "energy_on_enter": 0
+        "energy_on_enter": 0,
+        "map_place": ""
       },
       {
         "start": "19:40",
@@ -73,7 +86,8 @@
         "location": "客厅",
         "away": false,
         "energy_per_hour": -0.06,
-        "energy_on_enter": 0
+        "energy_on_enter": 0,
+        "map_place": ""
       },
       {
         "start": "23:00",
@@ -82,7 +96,8 @@
         "location": "卧室",
         "away": false,
         "energy_per_hour": 0.12,
-        "energy_on_enter": 0
+        "energy_on_enter": 0,
+        "map_place": ""
       }
     ]
   },

@@ -85,9 +85,12 @@ def validate(name, data):
         raise InvalidTemplate("模板太大（上限 256 KB）")
     _check(name, data, persona_templates.DEFAULTS[name], "")
     if name == "body" and isinstance(data.get("schedule"), dict):
+        enabled = data["schedule"].get("enabled", True)
+        if not isinstance(enabled, bool):
+            raise InvalidTemplate("body.schedule.enabled 必须是 true 或 false")
         items = data["schedule"].get("items")
-        if not isinstance(items, list) or not items:
-            raise InvalidTemplate("body.schedule.items 至少要有一条作息")
+        if not isinstance(items, list) or (enabled and not items):
+            raise InvalidTemplate("开启日程时 body.schedule.items 至少要有一条作息；要清空请先关闭 enabled")
         seen = set()
         for index, item in enumerate(items):
             if not isinstance(item, dict):
@@ -104,11 +107,13 @@ def validate(name, data):
             if not isinstance(item.get("label"), str) or not item["label"].strip():
                 raise InvalidTemplate(f"body.schedule.items[{index}].label 不能为空")
             unknown = {key for key in item if not key.startswith("_")} - {
-                "start", "id", "label", "location", "away", "energy_per_hour", "energy_on_enter"}
+                "start", "id", "label", "location", "map_place", "away", "energy_per_hour", "energy_on_enter"}
             if unknown:
                 raise InvalidTemplate(f"body.schedule.items[{index}] 有无效字段：{'、'.join(sorted(unknown))}")
             if not isinstance(item.get("location"), str) or not item["location"].strip():
                 raise InvalidTemplate(f"body.schedule.items[{index}].location 不能为空（写活动所在场景名）")
+            if "map_place" in item and not isinstance(item["map_place"], str):
+                raise InvalidTemplate(f"body.schedule.items[{index}].map_place 必须是文字（留空也行）")
             if not isinstance(item.get("away"), bool):
                 raise InvalidTemplate(f"body.schedule.items[{index}].away 必须是 true 或 false")
             for field in ("energy_per_hour", "energy_on_enter"):
@@ -117,6 +122,10 @@ def validate(name, data):
                     raise InvalidTemplate(f"body.schedule.items[{index}].{field} 必须是数字")
                 if not -10 <= value <= 10:
                     raise InvalidTemplate(f"body.schedule.items[{index}].{field} 超出合理范围（-10～10）")
+    if name == "body" and isinstance(data.get("world"), dict):
+        home_name = data["world"].get("home_name")
+        if home_name is not None and (not isinstance(home_name, str) or not home_name.strip()):
+            raise InvalidTemplate("body.world.home_name 不能为空（例如 家、基地、工坊）")
     if name == "hobbies" and isinstance(data.get("projects"), list):
         for index, project in enumerate(data["projects"]):
             if not isinstance(project, dict):

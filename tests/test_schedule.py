@@ -148,6 +148,50 @@ class ScheduleTests(unittest.TestCase):
         self.assertEqual("巡检路线", now_file["place"]["name"])
         self.assertEqual("outdoor", now_file["place"]["kind"])
 
+    def test_schedule_can_be_switched_off_and_on_independently(self):
+        tpl = self.custom()
+        tick_mod.tick(self.store, now=at(8, 30), templates=tpl)
+        tpl["body"]["schedule"]["enabled"] = False
+        tick_mod.tick(self.store, now=at(9, 0), templates=tpl)
+        state = json.loads((Path(self.tmp.name) / "rhythm" / "state.json").read_text(encoding="utf-8"))
+        self.assertEqual("idle", state["activity"]["id"])
+        self.assertEqual("", state["activity"]["label"])
+        self.assertEqual(0, state["activity"]["expected_end"])
+        # Re-enabling resumes the block that is current at that local time.
+        tpl["body"]["schedule"]["enabled"] = True
+        tick_mod.tick(self.store, now=at(9, 5), templates=tpl)
+        state = json.loads((Path(self.tmp.name) / "rhythm" / "state.json").read_text(encoding="utf-8"))
+        self.assertEqual("build", state["activity"]["id"])
+        self.assertEqual(int(at(20, 0)), state["activity"]["expected_end"])
+
+    def test_custom_world_names_and_optional_map_place(self):
+        tpl = self.custom()
+        tpl["body"]["world"] = {"home_name": "基地", "district": "港区"}
+        tpl["body"]["schedule"]["items"][0].update(location="补给舱", map_place="生活区")
+        tpl["body"]["schedule"]["items"][1].update(location="装配线", map_place="")
+        tick_mod.tick(self.store, now=at(8, 0), templates=tpl)
+        now_file = json.loads((Path(self.tmp.name) / "now.json").read_text(encoding="utf-8"))
+        self.assertEqual("生活区", now_file["place"]["name"])
+        self.assertEqual("补给舱", now_file["room"]["name"])
+        self.assertEqual("港区", now_file["place"]["district"])
+        tick_mod.tick(self.store, now=at(8, 30), templates=tpl)
+        now_file = json.loads((Path(self.tmp.name) / "now.json").read_text(encoding="utf-8"))
+        self.assertEqual("基地", now_file["place"]["name"])  # empty map_place falls back to world.home_name
+        self.assertEqual("装配线", now_file["room"]["name"])
+        self.assertEqual("港区", now_file["place"]["district"])
+
+    def test_editor_allows_empty_items_only_when_schedule_disabled(self):
+        pkg = Path(__file__).resolve().parents[1] / "templates" / "persona"
+        plugin_dir = Path(self.tmp.name) / "plugin_disabled"
+        snap = template_edit.snapshot(plugin_dir, pkg)
+        body = snap["files"]["body"]["data"]
+        body["schedule"]["enabled"] = False
+        body["schedule"]["items"] = []
+        template_edit.apply(plugin_dir, pkg, edits={"body": body})
+        body["schedule"]["enabled"] = True
+        with self.assertRaises(template_edit.InvalidTemplate):
+            template_edit.apply(plugin_dir, pkg, edits={"body": body})
+
     def test_chinese_activity_and_hobby_ids_work_end_to_end(self):
         tpl = self.custom()
         tpl["body"]["schedule"]["items"][1].update(id="组装模型", label="模型时间")

@@ -28,6 +28,28 @@ def _number(value, default=0.0):
         return default
 
 
+def _body_spec(templates):
+    if isinstance(templates, dict) and isinstance(templates.get("body"), dict):
+        return templates["body"]
+    return DEFAULTS["body"]
+
+
+def _schedule_enabled(templates):
+    """Whether automatic timetable switching is on (missing means old default on)."""
+    schedule = _body_spec(templates).get("schedule")
+    return not (isinstance(schedule, dict) and schedule.get("enabled") is False)
+
+
+def _world(templates):
+    """User-defined default place names, independent of any fixed 'home' idea."""
+    world = _body_spec(templates).get("world")
+    if not isinstance(world, dict):
+        world = DEFAULTS["body"].get("world") or {}
+    home = str(world.get("home_name") or "家").strip()[:40] or "家"
+    district = str(world.get("district") or "").strip()[:60]
+    return home, district
+
+
 def _schedule_items(templates):
     """Return the user's activity blocks, independent of any human preset.
 
@@ -35,13 +57,13 @@ def _schedule_items(templates):
     (``_minute``) and normalized optional fields. Invalid or missing schedules
     fall back to the packaged preset so a bad override never stops the clock.
     """
+    spec = _body_spec(templates)
     raw = None
-    if isinstance(templates, dict):
-        spec = templates.get("body")
-        if isinstance(spec, dict) and isinstance(spec.get("schedule"), dict):
-            raw = spec["schedule"].get("items")
+    if isinstance(spec.get("schedule"), dict):
+        raw = spec["schedule"].get("items")
     if raw is None:
         raw = DEFAULTS["body"]["schedule"]["items"]
+    home_name, home_district = _world(templates)
     blocks = []
     for item in raw if isinstance(raw, list) else []:
         if not isinstance(item, dict):
@@ -55,6 +77,9 @@ def _schedule_items(templates):
         block["_minute"] = start
         block["_location"] = str(item.get("location") or "室内").strip() or "室内"
         block["_away"] = bool(item.get("away"))
+        block["_area"] = str(item.get("map_place") or "").strip()[:60]
+        block["_home_name"] = home_name
+        block["_home_district"] = home_district
         # None means "legacy item that predates custom energy rates".
         block["_energy_per_hour"] = (
             _number(item.get("energy_per_hour")) if item.get("energy_per_hour") is not None else None
@@ -115,13 +140,17 @@ def _next_activity(now, templates=None):
 def _room_for(block):
     """Build the panel location from the block's own location/away fields."""
     place_name = str(block.get("_location") or "室内")
+    home_name = str(block.get("_home_name") or "家")
+    district = str(block.get("_home_district") or "")
     if block.get("_away"):
+        area_name = str(block.get("_area") or place_name)
         return {
-            "place": {"id": "outside", "name": place_name, "kind": "outdoor", "district": ""},
+            "place": {"id": "outside", "name": area_name, "kind": "outdoor", "district": district},
             "room": {"id": "outside", "name": place_name, "together": False},
         }
+    area_name = str(block.get("_area") or home_name)
     return {
-        "place": {"id": "home", "name": "家", "kind": "home", "district": ""},
+        "place": {"id": "home", "name": area_name, "kind": "home", "district": district},
         "room": {"id": "indoor", "name": place_name, "together": False},
     }
 
@@ -141,41 +170,64 @@ def tick(store: Store, now=None, templates=None, modules=None):
     hobbies.account_activity(store, state, now, templates, mods)
     state["_tick_at"] = max(float(state.get("_tick_at") or now), now)
     changed = False
-    block, duration = _locate(now, templates)
-    new_id, new_label = block["id"], block["label"]
-    plan_end = int(round(now + duration))
+    block = None
     old = activity.get("id") or "idle"
-    same_plan = (
-        old == new_id
-        and activity.get("label") == new_label
-        and expected is not None
-        and abs(float(expected) - plan_end) <= 2
-    )
-    if not same_plan:
-        history = state.get("history") if isinstance(state.get("history"), list) else []
-        if old != new_id:
-            history = history[-48:] + [{"id": old, "to": int(now)}]
-        state["activity"] = {
-            "id": new_id,
-            "label": new_label,
-            "started": int(activity.get("started") or now) if old == new_id else int(now),
-            "expected_end": plan_end,
-            "with_owner": False,
-            "deep": False,
-        }
-        state["history"] = history
-        state["updated_at"] = int(now)
-        store.write("rhythm/state.json", state)
-        room = _room_for(block)
-        now_data = store.read("now.json", {}) or {}
-        now_data.update({"place": room["place"], "room": room["room"], "updated_at": int(now)})
-        store.write("now.json", now_data)
-        store.append_jsonl("timeline/%s.jsonl" % datetime.fromtimestamp(now).strftime("%Y-%m-%d"), {
-            "ts": int(now),
-            "kind": "rhythm",
-            "text": "%s -> %s" % (old, new_id),
-        })
-        changed = True
+    if not _schedule_enabled(templates):
+        # Schedule disabled: stop automatic switching and clear a stale activity
+        # (so no old "sleep" label keeps being injected). Energy/mood modules can
+        # still run on their own; day labels, places and hobbies remain untouched.
+        if activity.get("id") not in (None, "", "idle") or activity.get("label") or activity.get("expected_end"):
+            history = state.get("history") if isinstance(state.get("history"), list) else []
+            if old != "idle":
+                history = history[-48:] + [{"id": old, "to": int(now)}]
+            state["activity"] = {"id": "idle", "label": "", "started": int(now),
+                                 "expected_end": 0, "with_owner": False, "deep": False}
+            state["history"] = history
+            state["updated_at"] = int(now)
+            home_name, district = _world(templates)
+            now_data = store.read("now.json", {}) or {}
+            now_data.update({"place": {"id": "home", "name": home_name, "kind": "home", "district": district},
+                             "room": {"id": "indoor", "name": home_name, "together": False}, "updated_at": int(now)})
+            store.write("now.json", now_data)
+            store.append_jsonl("timeline/%s.jsonl" % datetime.fromtimestamp(now).strftime("%Y-%m-%d"), {
+                "ts": int(now), "kind": "rhythm", "text": "%s -> idle" % old,
+            })
+            changed = True
+    else:
+        block, duration = _locate(now, templates)
+        new_id, new_label = block["id"], block["label"]
+        plan_end = int(round(now + duration))
+        same_plan = (
+            old == new_id
+            and activity.get("label") == new_label
+            and expected is not None
+            and abs(float(expected) - plan_end) <= 2
+        )
+        if not same_plan:
+            history = state.get("history") if isinstance(state.get("history"), list) else []
+            if old != new_id:
+                history = history[-48:] + [{"id": old, "to": int(now)}]
+            state["activity"] = {
+                "id": new_id,
+                "label": new_label,
+                "started": int(activity.get("started") or now) if old == new_id else int(now),
+                "expected_end": plan_end,
+                "with_owner": False,
+                "deep": False,
+            }
+            state["history"] = history
+            state["updated_at"] = int(now)
+            store.write("rhythm/state.json", state)
+            room = _room_for(block)
+            now_data = store.read("now.json", {}) or {}
+            now_data.update({"place": room["place"], "room": room["room"], "updated_at": int(now)})
+            store.write("now.json", now_data)
+            store.append_jsonl("timeline/%s.jsonl" % datetime.fromtimestamp(now).strftime("%Y-%m-%d"), {
+                "ts": int(now),
+                "kind": "rhythm",
+                "text": "%s -> %s" % (old, new_id),
+            })
+            changed = True
     store.write("rhythm/state.json", state)
 
     mood = store.read("mood.json", {}) or {}
