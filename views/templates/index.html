@@ -42,7 +42,12 @@ button:disabled { opacity: .55; cursor: default; }
 <body><main>
 <header>
   <div><h1>角色模板</h1></div>
-  <button class="act" id="refresh" type="button">重新读取</button>
+  <div class="bar">
+    <input id="template-file" type="file" accept=".json,application/json" hidden>
+    <button class="act" id="import-button" type="button">导入当前表 JSON</button>
+    <button class="act" id="export-button" type="button">导出当前表 JSON</button>
+    <button class="act" id="refresh" type="button">重新读取</button>
+  </div>
 </header>
 <p class="lead">这六张表决定插件显示的资料，以及作息、情绪、关系、爱好和主动私聊的运行规则；这里列出的字段都会实际生效。角色是谁、平时怎么说话，仍以 AstrBot 的人格设置为准。</p>
 <p class="note" id="source-note"></p>
@@ -370,6 +375,39 @@ async function resetCurrent() {
 
 byId("save").addEventListener("click", save);
 byId("reset").addEventListener("click", resetCurrent);
+byId("import-button").addEventListener("click", () => {
+  if (!busy) byId("template-file").click();
+});
+byId("template-file").addEventListener("change", async (event) => {
+  const input = event.target;
+  const file = input.files && input.files[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    let parsed;
+    try { parsed = JSON.parse(text); } catch (_) { throw new Error("文件不是有效的 JSON"); }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new Error("文件内容必须是一整个 JSON 对象，对应一张模板表");
+    }
+    working[current] = parsed;
+    markDirty(); renderForm();
+    setStatus("已从「" + file.name + "」导入到「" + TAB_LABELS[current] + "」；请检查后点「保存当前表并生效」让插件校验并应用。", "ok");
+  } catch (err) {
+    setStatus("导入失败：" + (err && err.message ? err.message : err), "err");
+  } finally {
+    input.value = "";
+  }
+});
+byId("export-button").addEventListener("click", () => {
+  if (!working[current]) return;
+  const blob = new Blob([JSON.stringify(working[current], null, 2) + "\n"], { type: "application/json;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url; link.download = current + ".json";
+  document.body.appendChild(link); link.click(); link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setStatus("已导出当前表：" + current + ".json。导入时选同一张表即可；文件也可以手动编辑后导入。", "ok");
+});
 byId("refresh").addEventListener("click", () => { if (dirty.size && !window.confirm("有未保存的修改，重新读取会丢弃它们。继续？")) return; load(true); });
 byId("form").addEventListener("input", markDirty);
 byId("form").addEventListener("change", markDirty);
