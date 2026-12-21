@@ -64,6 +64,8 @@ def _schedule_items(templates):
     if raw is None:
         raw = DEFAULTS["body"]["schedule"]["items"]
     home_name, home_district = _world(templates)
+    raw_places = _body_spec(templates).get("world", {}).get("places")
+    places = [p for p in raw_places if isinstance(p, dict)] if isinstance(raw_places, list) else []
     blocks = []
     for item in raw if isinstance(raw, list) else []:
         if not isinstance(item, dict):
@@ -80,6 +82,7 @@ def _schedule_items(templates):
         block["_area"] = str(item.get("map_place") or "").strip()[:60]
         block["_home_name"] = home_name
         block["_home_district"] = home_district
+        block["_places"] = places
         # None means "legacy item that predates custom energy rates".
         block["_energy_per_hour"] = (
             _number(item.get("energy_per_hour")) if item.get("energy_per_hour") is not None else None
@@ -144,15 +147,23 @@ def _room_for(block):
     district = str(block.get("_home_district") or "")
     if block.get("_away"):
         area_name = str(block.get("_area") or place_name)
-        return {
-            "place": {"id": "outside", "name": area_name, "kind": "outdoor", "district": district},
-            "room": {"id": "outside", "name": place_name, "together": False},
-        }
-    area_name = str(block.get("_area") or home_name)
-    return {
-        "place": {"id": "home", "name": area_name, "kind": "home", "district": district},
-        "room": {"id": "indoor", "name": place_name, "together": False},
-    }
+        place = {"id": "outside", "name": area_name, "kind": "outdoor", "district": district}
+        room = {"id": "outside", "name": place_name, "together": False}
+    else:
+        area_name = str(block.get("_area") or home_name)
+        place = {"id": "home", "name": area_name, "kind": "home", "district": district}
+        room = {"id": "indoor", "name": place_name, "together": False}
+    # Optional imported place library: enrich the current location when the
+    # activity's room or its larger area matches a library place name.
+    for known in block.get("_places") or []:
+        if known.get("name") in (place_name, area_name):
+            place["address"] = str(known.get("address") or "")
+            place["latitude"] = known.get("latitude")
+            place["longitude"] = known.get("longitude")
+            if known.get("district"):
+                place["district"] = str(known["district"])
+            break
+    return {"place": place, "room": room}
 
 
 def tick(store: Store, now=None, templates=None, modules=None):

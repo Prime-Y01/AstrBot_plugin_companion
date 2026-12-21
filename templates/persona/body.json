@@ -1,9 +1,10 @@
 {
   "_note": "作息、地点与身体：作息表定义角色一天里有哪些状态和活动（完全自定义，不假设是人类，可整表关闭）。下面的体力、周期、生病是可选模块，不用可以关闭 body_enabled。",
   "world": {
-    "_note": "自定义地点名称。home_name 是 away=false 时默认的大地点名（家、基地、工作室都可以）；district 是地点所属区域/街区，可留空。每条日程还可用 map_place 覆盖更大的地点名。",
+    "_note": "自定义地点名称与地点库。home_name 是 away=false 时默认的大地点名（家、基地、工作室都可以）；district 是地点所属区域/街区，可留空；每条日程还可用 map_place 覆盖更大的地点名。places 是可选的现实地点库（可由 GPX/KML/GeoJSON/CSV 导入），每项 name、address、district、latitude、longitude；日程的 location 写成这里某个 name 时，当前地点信息会带上地址、区域和坐标。",
     "home_name": "家",
-    "district": ""
+    "district": "",
+    "places": []
   },
   "schedule": {
     "enabled": true,

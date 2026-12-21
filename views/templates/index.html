@@ -52,6 +52,21 @@ button:disabled { opacity: .55; cursor: default; }
 <p class="lead">这六张表决定插件显示的资料，以及作息、情绪、关系、爱好和主动私聊的运行规则；这里列出的字段都会实际生效。角色是谁、平时怎么说话，仍以 AstrBot 的人格设置为准。</p>
 <p class="note" id="source-note"></p>
 <div id="warnings"></div>
+<details id="reality-import">
+  <summary>从现实数据导入：日历 ICS → 日程；GPX / KML / GeoJSON / CSV → 地点库</summary>
+  <div class="bar" style="margin-top:.5rem">
+    <select id="reality-kind" aria-label="导入数据类型">
+      <option value="auto">自动识别格式</option>
+      <option value="ics">日历 ICS → 作息表</option>
+      <option value="places">地点文件 → 地点库</option>
+    </select>
+    <label>ICS 选定日期（留空取最早一天） <input id="reality-date" type="date"></label>
+    <input id="reality-file" type="file" accept=".ics,.gpx,.kml,.geojson,.json,.csv,.txt">
+    <button class="act" id="reality-import-button" type="button">解析并载入编辑区</button>
+  </div>
+  <p class="note">文件只在本机解析，不上传外部服务。导入后只是载入编辑区，检查并点「保存当前表并生效」才会写入；会替换作息表或合并地点库。日历只导入所选日期带起止时间的条目，空白时段补为「未安排」；重复/全天/跨日事件不会自动展开。</p>
+  <div id="reality-status" role="status" aria-live="polite"></div>
+</details>
 <div class="tabs" role="tablist" id="tabs"></div>
 <form id="form" autocomplete="off" onsubmit="return false"></form>
 <div class="foot">
@@ -91,6 +106,12 @@ const FIELD_HELP = {
   "world": "默认地点名称（不在某条具体日程里时使用）。",
   "world.home_name": "away=false 的日程默认所在的大地点名。可以是家、基地、工作室、飞船等任意名称；每条日程的 map_place 还能单独覆盖它。",
   "world.district": "地点所属的区域/街区/星球等附加位置信息，可留空。它和 home_name 会一起写入当前地点信息。",
+  "world.places": "可选的地点库：可由 GPX / KML / GeoJSON / CSV 导入。日程的 location 写成这里某一项的 name 时，当前地点会带上它的地址、区域和经纬度。",
+  "world.places[].name": "地点名，要和日程里的 location 或 map_place 写的一样才会匹配。",
+  "world.places[].address": "地址或描述文字，可留空。",
+  "world.places[].district": "所属区域/街区，可留空；匹配时覆盖 world.district。",
+  "world.places[].latitude": "纬度（-90～90），没有就填 null。",
+  "world.places[].longitude": "经度（-180～180），没有就填 null。",
   "schedule.items": "一个时段一条。开始时间不能重复，至少保留一条。复制上一条后记得改 id、名称和开始时间；每条都要有自己的 location、away 和体力变化值。",
   "energy": "体力（或你想理解的任意数值能量）的初始值在 start 里；每小时怎么消耗/恢复由作息表每一段的 energy_per_hour 决定，进入时一次加多少由 energy_on_enter 决定，因此不必是“人”：充电、巡检、休眠都能自己定义。",
   "cycle": "可选的周期状态（例如经期或低电量周）。默认关闭；打开后每个活跃日会按曲线和扣减影响身体。",
@@ -407,6 +428,32 @@ byId("export-button").addEventListener("click", () => {
   document.body.appendChild(link); link.click(); link.remove();
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   setStatus("已导出当前表：" + current + ".json。导入时选同一张表即可；文件也可以手动编辑后导入。", "ok");
+});
+byId("reality-import-button").addEventListener("click", async () => {
+  const fileInput = byId("reality-file");
+  const file = fileInput.files && fileInput.files[0];
+  const status = byId("reality-status");
+  if (!file) { status.textContent = "先选择一个 ICS 或地点文件。"; return; }
+  if (file.size > 2 * 1024 * 1024) { status.textContent = "文件太大（上限 2 MB）。"; return; }
+  byId("reality-import-button").disabled = true;
+  status.textContent = "正在解析…";
+  try {
+    const text = await file.text();
+    const res = await window.AstrBotPluginView.apiPost("import-reality", {
+      kind: byId("reality-kind").value, text, date: byId("reality-date").value || ""
+    });
+    if (!res || res.status !== "ok") throw new Error((res && res.message) || "导入失败");
+    const data = res.data;
+    current = data.name;
+    working[current] = data.data;
+    dirty.add(current); renderTabs(); renderForm();
+    status.textContent = data.summary + (data.warnings && data.warnings.length ? "\n注意：" + data.warnings.join("；") : "") + "\n已载入编辑区，尚未保存。请检查各字段（含体力变化、地点）后点「保存当前表并生效」。";
+  } catch (err) {
+    status.textContent = "导入失败：" + (err && err.message ? err.message : err);
+  } finally {
+    byId("reality-import-button").disabled = false;
+    fileInput.value = "";
+  }
 });
 byId("refresh").addEventListener("click", () => { if (dirty.size && !window.confirm("有未保存的修改，重新读取会丢弃它们。继续？")) return; load(true); });
 byId("form").addEventListener("input", markDirty);

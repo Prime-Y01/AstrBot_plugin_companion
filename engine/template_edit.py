@@ -126,6 +126,21 @@ def validate(name, data):
         home_name = data["world"].get("home_name")
         if home_name is not None and (not isinstance(home_name, str) or not home_name.strip()):
             raise InvalidTemplate("body.world.home_name 不能为空（例如 家、基地、工坊）")
+        places = data["world"].get("places")
+        if places is not None:
+            if not isinstance(places, list):
+                raise InvalidTemplate("body.world.places 应该是地点列表")
+            for index, place in enumerate(places):
+                if not isinstance(place, dict) or not isinstance(place.get("name"), str) or not place["name"].strip():
+                    raise InvalidTemplate(f"body.world.places[{index}].name 不能为空")
+                for key in ("address", "district"):
+                    if place.get(key) is not None and not isinstance(place[key], str):
+                        raise InvalidTemplate(f"body.world.places[{index}].{key} 必须是文字")
+                lat, lon = place.get("latitude"), place.get("longitude")
+                if lat is not None and (isinstance(lat, bool) or not isinstance(lat, (int, float)) or not -90 <= lat <= 90):
+                    raise InvalidTemplate(f"body.world.places[{index}].latitude 必须是 -90～90 的数字或 null")
+                if lon is not None and (isinstance(lon, bool) or not isinstance(lon, (int, float)) or not -180 <= lon <= 180):
+                    raise InvalidTemplate(f"body.world.places[{index}].longitude 必须是 -180～180 的数字或 null")
     if name == "hobbies" and isinstance(data.get("projects"), list):
         for index, project in enumerate(data["projects"]):
             if not isinstance(project, dict):

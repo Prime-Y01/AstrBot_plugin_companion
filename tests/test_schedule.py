@@ -192,6 +192,21 @@ class ScheduleTests(unittest.TestCase):
         with self.assertRaises(template_edit.InvalidTemplate):
             template_edit.apply(plugin_dir, pkg, edits={"body": body})
 
+    def test_imported_place_library_enriches_matching_location(self):
+        tpl = self.custom()
+        tpl["body"]["world"] = {"home_name": "基地", "district": "", "places": [
+            {"name": "装配线", "address": "现实路 1 号", "district": "测试区",
+             "latitude": 31.23, "longitude": 121.47}
+        ]}
+        tpl["body"]["schedule"]["items"][1]["location"] = "装配线"
+        tick_mod.tick(self.store, now=at(8, 30), templates=tpl)
+        now_file = json.loads((Path(self.tmp.name) / "now.json").read_text(encoding="utf-8"))
+        self.assertEqual("装配线", now_file["room"]["name"])
+        self.assertEqual("现实路 1 号", now_file["place"]["address"])
+        self.assertEqual("测试区", now_file["place"]["district"])
+        self.assertEqual(31.23, now_file["place"]["latitude"])
+        self.assertEqual(121.47, now_file["place"]["longitude"])
+
     def test_chinese_activity_and_hobby_ids_work_end_to_end(self):
         tpl = self.custom()
         tpl["body"]["schedule"]["items"][1].update(id="组装模型", label="模型时间")

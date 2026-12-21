@@ -74,7 +74,7 @@ AstrBot/data/plugin_data/astrbot_plugin_companion/
 | `proactive.json` | 主动私聊模板：开关、滚动 24h 条数、安静时段、最低分、同话题冷却 |
 | `hobbies.json` | 长期项目：绑定哪个自定义活动 id、名字、步骤与每步累计时长 |
 
-默认模板随包发布，装上就能用。想改字段，用管理员账号在 AstrBot WebUI 打开本插件的「角色模板」页逐项修改，也可以按表导入/导出 JSON 文件批量编辑；保存时自动校验、备份并立即生效。
+默认模板随包发布，装上就能用。想改字段，用管理员账号在 AstrBot WebUI 打开本插件的「角色模板」页逐项修改，也可以按表导入/导出 JSON 文件批量编辑；还能从用户自己的 `.ics` 日历导入日程、从 `.gpx/.kml/.geojson/.csv` 导入地点库（本机解析，不绑定也不调用任何地图/日历服务）。保存时自动校验、备份并立即生效。
 字段说明见 [docs/templates.md](docs/templates.md)。`proactive.json` 是内置主动私聊的节奏配置（还要在插件配置里打开 `proactive_enabled` 总开关，详见下文「主动私聊」）。
 
 > 别人装同一个插件，改自己的表，长出来的是他自己的角色——**不是这一个**。

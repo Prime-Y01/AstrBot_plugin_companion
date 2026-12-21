@@ -21,6 +21,12 @@
 
 **批量导入 / 导出**：模板页右上角「导出当前表 JSON」会下载当前这张表的完整 JSON，可以手动编辑或用别的工具批量生成；「导入当前表 JSON」选一个同结构的 JSON 文件，内容会载入当前表的编辑区，检查后点「保存当前表并生效」才会写入。人物、情绪、关系、作息与身体、爱好与成长、主动私聊六张表都支持。地点目前仍是可自定义的文字，不是高德等现实地图。
 
+**导入现实数据（可选，文件在本机解析）**：模板页的「从现实数据导入」支持把用户自己拿到的标准文件载入编辑区，不调用地图或日历服务、不需要任何 Key：
+
+- **日历 `.ics` → 作息表**：读取 VEVENT 的 DTSTART/DTEND、SUMMARY、LOCATION；按选定日期（留空取最早有计时事件的一天）把事件变成当天活动，事件之间和首尾的空档补成 `idle`「未安排」。可以导入手机日历、Google/Outlook 导出的 `.ics`。重复规则、全天、跨日和重叠事件不会自动展开，会跳过并提示；导入会替换整张作息表（未保存前只改编辑区，原配置不动）。导入的活动默认 `energy_per_hour=0`，按需要改体力变化。
+- **地点 `.gpx` / `.kml` / `.geojson` / `.csv` → `body.world.places` 地点库**：读取点地标的 name、address/description、district、latitude、longitude；CSV 支持表头 `name,address,district,latitude,longitude`（也识别 名称/地址/区域/纬度/经度 常见别名）。导入与已有地点库合并去重，其他地点和作息表不变。日程的 `location` 或 `map_place` 写成库中某个地点的 `name` 时，当前 `now.json` 的 `place` 会带上它的 address、district、latitude、longitude。
+- 文件只在这台机器的插件里解析，限制 2 MB；解析后只载入编辑区，仍要点「保存当前表并生效」才校验、备份并生效。现实地图的可视化仍没有接入。
+
 **手动改也可以**：把自己的版本放到 `plugin_data/astrbot_plugin_companion/persona/`，保留文件名；改完重启插件。页面保存后写入的也是这个目录。
 
 优先级：`plugin_data/astrbot_plugin_companion/persona/` > 包内 `templates/persona/`。

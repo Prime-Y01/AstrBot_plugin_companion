@@ -90,7 +90,7 @@ DEFAULTS: dict[str, dict] = {
         },
         "cycle": {"enabled": False, "length_days": 28, "active_days": 0, "intensity_curve": [], "energy_penalty": 0.0},
         "sick": {"trigger": [], "probability": 0.0, "duration_hours": [12, 36], "pain_extra": 0.2, "energy_cap": 0.35},
-        "world": {"home_name": "家", "district": ""},
+        "world": {"home_name": "家", "district": "", "places": []},
         "schedule": {
             "enabled": True,
             "items": [

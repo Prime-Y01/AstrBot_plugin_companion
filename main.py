@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -30,6 +31,7 @@ from .engine import inject
 from .engine import intimacy as intimacy_mod
 from .engine import modules as modules_mod
 from .engine import proactive_service
+from .engine import reality_import
 from .engine import template as persona_templates
 from .engine import template_edit
 from .engine.paths import (
@@ -267,6 +269,8 @@ class CompanionPlugin(Star):
                                      ['GET'], 'Read persona templates')
             context.register_web_api('/' + PLUGIN_NAME + '/templates', self.templates_save,
                                      ['POST'], 'Validate and save persona templates (admin)')
+            context.register_web_api('/' + PLUGIN_NAME + '/import-reality', self.import_reality,
+                                     ['POST'], 'Parse a local calendar or place file into a template preview (admin)')
 
         if not self.enabled:
             logger.info("[companion] disabled by config")
@@ -358,6 +362,47 @@ class CompanionPlugin(Star):
             return {'status': 'error', 'message': f'保存失败，原文件未替换：{exc}'}
         logger.info("[companion] persona template saved: %s", name)
         return {'status': 'ok', 'data': {**result, 'name': name}}
+
+    async def import_reality(self):
+        """Parse user-supplied ICS/GPX/KML/GeoJSON/CSV locally; never fetch a map service."""
+        if not self._templates_allowed():
+            return {'status': 'error', 'message': '请使用管理员账号登录 AstrBot。'}
+        from astrbot.api.web import request as web_request
+        try:
+            payload = await web_request.json()
+        except Exception:  # noqa: BLE001
+            return {'status': 'error', 'message': '需要 JSON 请求。'}
+        if not isinstance(payload, dict):
+            return {'status': 'error', 'message': '无效的导入请求。'}
+        text = payload.get("text")
+        if not isinstance(text, str) or not text.strip():
+            return {'status': 'error', 'message': '文件是空的。'}
+        if len(text.encode("utf-8")) > 2 * 1024 * 1024:
+            return {'status': 'error', 'message': '文件太大（上限 2 MB）。'}
+        kind = str(payload.get("kind") or "auto").strip().lower()
+        if kind == "auto":
+            kind = "ics" if "BEGIN:VCALENDAR" in text.upper() else "places"
+        if kind not in ("ics", "places"):
+            return {'status': 'error', 'message': '请选择日历 ICS 或地点文件。'}
+        date = str(payload.get("date") or "").strip()
+        if date and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
+            return {'status': 'error', 'message': '选定日期格式应为 YYYY-MM-DD。'}
+        try:
+            pkg = Path(__file__).resolve().parent / "templates" / "persona"
+            with self._engine_lock:
+                body = template_edit.snapshot(self.plugin_dir, pkg)["files"]["body"]["data"]
+                if kind == "ics":
+                    result = reality_import.import_calendar(body, text, date or None)
+                else:
+                    result = reality_import.import_places(body, text)
+                template_edit.validate("body", result["body"])
+        except (ValueError, template_edit.InvalidTemplate) as exc:
+            return {'status': 'error', 'message': str(exc)}
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("[companion] reality import failed: %s", exc)
+            return {'status': 'error', 'message': f'解析失败：{exc}'}
+        return {'status': 'ok', 'data': {'name': 'body', 'data': result["body"],
+                                         'summary': result["summary"], 'warnings': result.get("warnings") or []}}
 
     def _reload_templates(self):
         """Hot-reload the effective templates without restarting the bot."""
